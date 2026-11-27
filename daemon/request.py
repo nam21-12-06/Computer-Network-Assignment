@@ -18,6 +18,7 @@ This module provides a Request object to manage and persist
 request settings (cookies, auth, proxies).
 """
 from .dictionary import CaseInsensitiveDict
+from http.cookies import CookieError, SimpleCookie
 
 class Request():
     """The fully mutable "class" `Request <Request>` object,
@@ -108,14 +109,12 @@ class Request():
         """Prepares the entire request with the given parameters."""
 
         # Prepare the request line from the request header
-        print("[Request] prepare request missg {}".format(request))
         self.method, self.path, self.version = self.extract_request_line(request)
         print("[Request] {} path {} version {}".format(self.method, self.path, self.version))
 
         self._raw_headers, self._raw_body = self.fetch_headers_body(request)
         self.headers = CaseInsensitiveDict(self.prepare_headers(self._raw_headers))
         self.body = self._raw_body
-        print("[Request] Parsed headers: {}".format(self.headers))
 
         #
         # @bksysnet Preapring the webapp hook with StreapRous instance
@@ -125,12 +124,14 @@ class Request():
         self.hook = self.routes.get((self.method, self.path))
         if self.hook is not None:
             print("[Request] Routing METHOD {} path {}".format(self.method, self.path))
-            print("[Request] Hook has request {}".format(request))
 
         cookies = self.headers.get('cookie', '')
-            #
-            #  TODO: implement the cookie function here
-            #        by parsing the header            #
+        parsed_cookies = SimpleCookie()
+        try:
+            parsed_cookies.load(cookies)
+        except CookieError:
+            parsed_cookies = SimpleCookie()
+        self.cookies = {key: morsel.value for key, morsel in parsed_cookies.items()}
 
         return
 

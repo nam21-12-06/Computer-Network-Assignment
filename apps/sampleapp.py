@@ -25,26 +25,37 @@ import importlib.util
 import json
 
 from   daemon import StreapRous
+from apps import authentication
 
 app = StreapRous()
 
 @app.route('/login', methods=['POST'])
-def login(headers="guest", body="anonymous"):
+def login(headers="guest", body="anonymous", cookies=None):
     """
     Handle user login via POST request.
-
-    This route simulates a login process and prints the provided headers and body
-    to the console.
 
     :param headers (str): The request headers or user identifier.
     :param body (str): The request body or login payload.
     """
-    print("[SampleApp] Logging in {} to {}".format(headers, body))
-    data = {"message": "Welcome to the RESTful TCP WebApp"}
+    token = (cookies or {}).get('session_id')
+    if authentication.session_user(token) is not None:
+        return json.dumps({"message": "Already logged in"}), 200, {}
+    username = authentication.authenticate(headers.get('authorization', ''))
+    if username is None:
+        return (json.dumps({"error": "Invalid credentials"}), 401,
+                {"WWW-Authenticate": 'Basic realm="StreapRous", charset="UTF-8"'})
+    token = authentication.create_session(username)
+    cookie = ("session_id={}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}"
+              .format(token, authentication.SESSION_LIFETIME))
+    return json.dumps({"message": "Logged in"}), 200, {"Set-Cookie": cookie}
 
-    # Convert to JSON string
-    json_str = json.dumps(data)
-    return (json_str.encode("utf-8"))
+
+@app.route('/logout', methods=['POST'])
+def logout(headers, body, cookies=None):
+    token = (cookies or {}).get('session_id')
+    authentication.delete_session(token)
+    return (json.dumps({"message": "Logged out"}), 200,
+            {"Set-Cookie": "session_id=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"})
 
 @app.route("/echo", methods=["POST"])
 def echo(headers="guest", body="anonymous"):

@@ -241,7 +241,13 @@ class Response():
         }
         
         # Build HTTP response header string
-        status_line = "HTTP/1.1 200 OK\r\n"
+        headers.update(self.headers)
+        if 'Set-Cookie' in headers or 'WWW-Authenticate' in headers:
+            headers['Cache-Control'] = 'no-store'
+        status_code = self.status_code or 200
+        reason = self.reason or {200: 'OK', 400: 'Bad Request',
+                                 401: 'Unauthorized'}.get(status_code, '')
+        status_line = "HTTP/1.1 {} {}\r\n".format(status_code, reason)
         header_lines = []
         for key, value in headers.items():
             header_lines.append("{}: {}".format(key, value))
