@@ -23,6 +23,8 @@ Request and Response objects to handle client-server communication.
 from .request import Request
 from .response import Response
 from .dictionary import CaseInsensitiveDict
+from .http_protocol import extract_cookies as parse_cookie_header
+from .http_protocol import format_hook_response
 
 import asyncio
 import inspect
@@ -99,6 +101,20 @@ class HttpAdapter:
         #: raw socket for streaprous communication
         self.raw_socket = None
 
+    def _dispatch_request(self, req, resp):
+        """Invoke the matched WebApp route hook or fall back to static Response."""
+        if req.hook:
+            if inspect.iscoroutinefunction(req.hook):
+                loop = asyncio.new_event_loop()
+                try:
+                    result = loop.run_until_complete(req.hook(headers=req.headers, body=req.body))
+                finally:
+                    loop.close()
+            else:
+                result = req.hook(headers=req.headers, body=req.body)
+            return format_hook_response(result)
+        return resp.build_response(req)
+
     def handle_client(self, conn, addr, routes):
         """
         Handle an incoming client connection.
@@ -129,14 +145,7 @@ class HttpAdapter:
         # Handle request hook
         response = b""
         try:
-            if req.hook:
-                #
-                # TODO: handle for App hook here
-                #
-                response = b""
-            else:
-                # Build response
-                response = resp.build_response(req)
+            response = self._dispatch_request(req, resp)
         except Exception as e:
             print("[HttpAdapter] Error building response: {}".format(e))
             response = b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n"
@@ -176,24 +185,17 @@ class HttpAdapter:
         req.prepare(msg, routes)
         
         # Handle request hook
-        if req.hook:
-            #
-            # TODO: handle for App hook here
-            #
-            response = ""
-        else:
-            # Build response - returns bytes
-            response = resp.build_response(req)
-        
+        try:
+            response = self._dispatch_request(req, resp)
+        except Exception as e:
+            print("[HttpAdapter] Error building response: {}".format(e))
+            response = b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n"
+
         # Send response using streaprous raw connection
         response = response if isinstance(response, bytes) else response.encode("utf-8")
         print(f"[HttpAdapter] HTTP Response ({len(response)} bytes): {response[:200]}")
         run_conn_send(raw_socket, conn_info, response)
-        
-        # Brief pause to let client process data before tearing down
         time.sleep(0.5)
-        
-        # Close connection with FIN packet
         close_connection(raw_socket, conn_info)
 
     async def handle_client_coroutine(self, reader, writer):
@@ -213,8 +215,8 @@ class HttpAdapter:
         # Response handler
         resp = self.response
 
-        print("[HttpAdapter] Invoke handle_client_coroutine connection {})".format(addr))
         addr = writer.get_extra_info("peername")
+        print("[HttpAdapter] Invoke handle_client_coroutine connection {}".format(addr))
 
         # TODO Handle the request asynchronously
         msg = await reader.read(1024)
@@ -224,20 +226,18 @@ class HttpAdapter:
 
         # Handle request hook
         if req.hook:
-            #
-            # TODO: handle for App hook here
-            #
-            response = ""
-
-        # Build response
-        #print("[HttpAdapter] Start **ASYNC** build_response with type {}".format(type(req)))
-        response = resp.build_response(req)
+            if inspect.iscoroutinefunction(req.hook):
+                result = await req.hook(headers=req.headers, body=req.body)
+            else:
+                result = req.hook(headers=req.headers, body=req.body)
+            response = format_hook_response(result)
+        else:
+            response = resp.build_response(req)
 
         # Send all the response asynchronously
         writer.write(response)
         await writer.drain()
 
-    @property
     def extract_cookies(self, req, resp):
         """
         Build cookies from the :class:`Request <Request>` headers.
@@ -246,14 +246,7 @@ class HttpAdapter:
         :param resp: (Response) The res:class:`Response <Response>` object.
         :rtype: cookies - A dictionary of cookie key-value pairs.
         """
-        cookies = {}
-        for header in headers:
-            if header.startswith("Cookie:"):
-                cookie_str = header.split(":", 1)[1].strip()
-                for pair in cookie_str.split(";"):
-                    key, value = pair.strip().split("=")
-                    cookies[key] = value
-        return cookies
+        return parse_cookie_header(getattr(req, "headers", None))
 
     def build_response(self, req, resp):
         """Builds a :class:`Response <Response>` object 
@@ -265,21 +258,21 @@ class HttpAdapter:
         response = Response()
 
         # Set encoding.
-        response.encoding = get_encoding_from_headers(response.headers)
-        response.raw = resp
-        response.reason = response.raw.reason
+        setattr(response, "encoding", "utf-8")
+        setattr(response, "raw", resp)
+        setattr(response, "reason", getattr(resp, "reason", None))
 
         if isinstance(req.url, bytes):
-            response.url = req.url.decode("utf-8")
+            setattr(response, "url", req.url.decode("utf-8"))
         else:
-            response.url = req.url
+            setattr(response, "url", req.url)
 
         # Add new cookies from the server.
-        response.cookies = extract_cookies(req)
+        response.cookies = CaseInsensitiveDict(self.extract_cookies(req, resp))
 
         # Give the Response some context.
-        response.request = req
-        response.connection = self
+        setattr(response, "request", req)
+        setattr(response, "connection", self)
 
         return response
 
@@ -293,16 +286,16 @@ class HttpAdapter:
         response = Response(req)
 
         # Set encoding.
-        response.raw = resp
+        setattr(response, "raw", resp)
 
         if isinstance(req.url, bytes):
-            response.url = req.url.decode("utf-8")
+            setattr(response, "url", req.url.decode("utf-8"))
         else:
-            response.url = req.url
+            setattr(response, "url", req.url)
 
         # Give the Response some context.
-        response.request = req
-        response.connection = self
+        setattr(response, "request", req)
+        setattr(response, "connection", self)
 
         return response
 
