@@ -1,8 +1,31 @@
 <html><body>
 <h1>Login</h1>
-<form method="POST" action="/login">
-  Username: <input name="username" type="text"><br>
-  Password: <input name="password" type="password"><br>
+<form method="POST" action="/login" id="login-form">
+  Username: <input name="username" type="text" required><br>
+  Password: <input name="password" type="password" required><br>
   <input type="submit" value="Login">
 </form>
+<p id="login-result" role="status"></p>
+<script>
+document.getElementById('login-form').addEventListener('submit', async function (event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const credentials = form.elements.username.value + ':' + form.elements.password.value;
+  const bytes = new TextEncoder().encode(credentials);
+  const encoded = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
+  const result = document.getElementById('login-result');
+  try {
+    const response = await fetch(form.action, {
+      method: 'POST',
+      headers: {Authorization: 'Basic ' + encoded},
+      credentials: 'same-origin'
+    });
+    const data = await response.json();
+    result.textContent = data.message || data.error;
+    form.elements.password.value = '';
+  } catch (error) {
+    result.textContent = 'Unable to contact the server.';
+  }
+});
+</script>
 </body></html>

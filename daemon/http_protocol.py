@@ -1,5 +1,6 @@
 """HTTP/1.1 protocol helpers for the WebServer (daemon) layer."""
 
+from collections.abc import Mapping
 import json
 from urllib.parse import parse_qs
 
@@ -83,7 +84,7 @@ def extract_header_value(headers, target_name):
     """Retrieve a specific HTTP header value case-insensitively."""
     target_lower = target_name.lower()
 
-    if isinstance(headers, dict):
+    if isinstance(headers, Mapping):
         for key, value in headers.items():
             if str(key).lower() == target_lower:
                 return str(value)

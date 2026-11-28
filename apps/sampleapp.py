@@ -17,6 +17,7 @@
 
 import json
 
+from apps import authentication
 from apps.auth import handle_login
 from apps.channels import (
     handle_chat_ui,
@@ -38,10 +39,41 @@ app = StreapRous()
 
 
 @app.route("/login", methods=["POST"])
-def login(headers="guest", body="anonymous"):
-    """Handle user login via POST request."""
+def login(headers="guest", body="anonymous", cookies=None):
+    """Handle user login via POST request (Basic Auth or JSON/form payload)."""
+    token = (cookies or {}).get("session_id")
+    if authentication.session_user(token) is not None:
+        return json.dumps({"message": "Already logged in"}), 200, {}
+
+    auth_header = headers.get("authorization", "") if hasattr(headers, "get") else ""
+    if auth_header:
+        username = authentication.authenticate(auth_header)
+        if username is None:
+            return (
+                json.dumps({"error": "Invalid credentials"}),
+                401,
+                {"WWW-Authenticate": 'Basic realm="StreapRous", charset="UTF-8"'},
+            )
+        token = authentication.create_session(username)
+        cookie = (
+            "session_id={}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}"
+            .format(token, authentication.SESSION_LIFETIME)
+        )
+        return json.dumps({"message": "Logged in"}), 200, {"Set-Cookie": cookie}
+
     return handle_login(headers, body)
 
+
+@app.route("/logout", methods=["POST"])
+def logout(headers, body, cookies=None):
+    """Handle user logout via POST request."""
+    token = (cookies or {}).get("session_id")
+    authentication.delete_session(token)
+    return (
+        json.dumps({"message": "Logged out"}),
+        200,
+        {"Set-Cookie": "session_id=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"},
+    )
 
 @app.route("/echo", methods=["POST"])
 def echo(headers="guest", body="anonymous"):

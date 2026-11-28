@@ -18,7 +18,7 @@ This module provides a Request object to manage and persist
 request settings (cookies, auth, proxies).
 """
 from .dictionary import CaseInsensitiveDict
-from .http_protocol import extract_cookies
+from http.cookies import CookieError, SimpleCookie
 
 class Request():
     """The fully mutable "class" `Request <Request>` object,
@@ -81,8 +81,8 @@ class Request():
 
             if path == '/':
                 path = '/index.html'
-        except Exception:
-            return None, None, None
+        except (IndexError, ValueError) as exc:
+            raise ValueError("Invalid HTTP request line") from exc
 
         return method, path, version
              
@@ -109,23 +109,30 @@ class Request():
         """Prepares the entire request with the given parameters."""
 
         # Prepare the request line from the request header
-        print("[Request] prepare request missg {}".format(request))
         self.method, self.path, self.version = self.extract_request_line(request)
         print("[Request] {} path {} version {}".format(self.method, self.path, self.version))
 
         self._raw_headers, self._raw_body = self.fetch_headers_body(request)
-        self.headers = self.prepare_headers(self._raw_headers)
+        self.headers = CaseInsensitiveDict(self.prepare_headers(self._raw_headers))
         self.body = self._raw_body
-        print("[Request] Parsed headers: {}".format(self.headers))
 
-        if routes:
-            self.routes = routes
-            route_path = self.path.split("?", 1)[0] if self.path else None
+        #
+        # @bksysnet Preapring the webapp hook with StreapRous instance
+        # The default behaviour with HTTP server is empty routed
+        #
+        self.routes = routes if routes is not None else {}
+        route_path = self.path.split("?", 1)[0] if self.path else None
+        self.hook = self.routes.get((self.method, route_path))
+        if self.hook is not None:
             print("[Request] Routing METHOD {} path {}".format(self.method, route_path))
-            self.hook = routes.get((self.method, route_path))
-            print("[Request] Hook has request {}".format(request))
 
-        self.cookies = extract_cookies(self.headers)
+        cookies = self.headers.get('cookie', '')
+        parsed_cookies = SimpleCookie()
+        try:
+            parsed_cookies.load(cookies)
+        except CookieError:
+            parsed_cookies = SimpleCookie()
+        self.cookies = {key: morsel.value for key, morsel in parsed_cookies.items()}
 
         return
 

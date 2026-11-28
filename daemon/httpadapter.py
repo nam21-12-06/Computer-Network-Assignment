@@ -104,14 +104,24 @@ class HttpAdapter:
     def _dispatch_request(self, req, resp):
         """Invoke the matched WebApp route hook or fall back to static Response."""
         if req.hook:
+            kwargs = {"headers": req.headers, "body": req.body}
+            if "cookies" in inspect.signature(req.hook).parameters:
+                kwargs["cookies"] = req.cookies
             if inspect.iscoroutinefunction(req.hook):
                 loop = asyncio.new_event_loop()
                 try:
-                    result = loop.run_until_complete(req.hook(headers=req.headers, body=req.body))
+                    result = loop.run_until_complete(req.hook(**kwargs))
                 finally:
                     loop.close()
             else:
-                result = req.hook(headers=req.headers, body=req.body)
+                result = req.hook(**kwargs)
+            if (
+                isinstance(result, tuple)
+                and len(result) == 3
+                and isinstance(result[1], int)
+            ):
+                content, resp.status_code, resp.headers = result
+                return resp.build_response(req, envelop_content=content)
             return format_hook_response(result)
         return resp.build_response(req)
 
@@ -175,15 +185,28 @@ class HttpAdapter:
 
         # Receive data using streaprous raw connection
         data = run_conn_recv(raw_socket, conn_info)
-        
+
         if not data:
             print("[HttpAdapter] No data received or connection closed")
             return
 
         # Prepare request
         msg = data.decode("utf-8")
-        req.prepare(msg, routes)
-        
+        try:
+            req.prepare(msg, routes)
+        except ValueError as exc:
+            print("[HttpAdapter] Invalid request: {}".format(exc))
+            response = (
+                b"HTTP/1.1 400 Bad Request\r\n"
+                b"Content-Length: 0\r\n"
+                b"Connection: close\r\n\r\n"
+            )
+            try:
+                run_conn_send(raw_socket, conn_info, response)
+            finally:
+                close_connection(raw_socket, conn_info)
+            return
+
         # Handle request hook
         try:
             response = self._dispatch_request(req, resp)

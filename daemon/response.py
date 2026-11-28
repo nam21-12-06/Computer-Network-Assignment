@@ -241,7 +241,13 @@ class Response():
         }
         
         # Build HTTP response header string
-        status_line = "HTTP/1.1 200 OK\r\n"
+        headers.update(self.headers)
+        if 'Set-Cookie' in headers or 'WWW-Authenticate' in headers:
+            headers['Cache-Control'] = 'no-store'
+        status_code = self.status_code or 200
+        reason = self.reason or {200: 'OK', 400: 'Bad Request',
+                                 401: 'Unauthorized'}.get(status_code, '')
+        status_line = "HTTP/1.1 {} {}\r\n".format(status_code, reason)
         header_lines = []
         for key, value in headers.items():
             header_lines.append("{}: {}".format(key, value))
@@ -278,6 +284,16 @@ class Response():
         :rtype bytes: complete HTTP response using prepared headers and content.
         """
         print("[Response] Start build response with req {}".format(request))
+
+        # Route handlers return a JSON payload rather than a file path.
+        if envelop_content is not None:
+            if isinstance(envelop_content, str):
+                envelop_content = envelop_content.encode('utf-8')
+            if not isinstance(envelop_content, bytes):
+                raise TypeError("Route response must be bytes or str")
+            self.headers['Content-Type'] = 'application/json; charset=utf-8'
+            self._content = envelop_content
+            return self.build_response_header(request) + self._content
 
         path = request.path
 
