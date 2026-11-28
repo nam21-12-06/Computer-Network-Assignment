@@ -123,13 +123,18 @@ class MessageStore:
                     text=text,
                 )
                 self._insert(message)
-                self._conn.execute(
-                    """INSERT INTO sender_counters(kind, target_id, last_seq)
-                       VALUES (?, ?, ?)
-                       ON CONFLICT(kind, target_id) DO UPDATE
-                       SET last_seq=excluded.last_seq""",
-                    (kind, target_id, seq),
-                )
+                if row is None:
+                    self._conn.execute(
+                        """INSERT INTO sender_counters(kind, target_id, last_seq)
+                           VALUES (?, ?, ?)""",
+                        (kind, target_id, seq),
+                    )
+                else:
+                    self._conn.execute(
+                        """UPDATE sender_counters SET last_seq=?
+                           WHERE kind=? AND target_id=?""",
+                        (seq, kind, target_id),
+                    )
                 self._conn.commit()
                 return message
             except Exception:
@@ -202,7 +207,7 @@ class MessageStore:
         has_more = len(rows) > limit
         return [self._row_to_message(row) for row in rows[:limit]], has_more
 
-    def history(self, kind: int, target_id: int, limit: int = 50) -> list[ChatMessage]:
+    def history(self, kind: int, target_id: int, limit: int = 50) -> List[ChatMessage]:
         """Fetch recent direct conversation or group history, oldest to newest."""
         check_scope(kind, target_id)
         require_int("limit", limit, 1, 1000)

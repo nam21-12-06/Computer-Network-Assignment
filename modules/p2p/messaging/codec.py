@@ -80,7 +80,10 @@ def decode_body(raw: bytes) -> Message:
         if len(raw) != _CHAT.size + text_len:
             raise ProtocolError("chat text length mismatch")
 
-        text = raw[_CHAT.size:].decode("utf-8", errors="strict")
+        try:
+            text = raw[_CHAT.size:].decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise ProtocolError("text must be valid UTF-8") from exc
 
         return ChatMessage(
             kind=kind,

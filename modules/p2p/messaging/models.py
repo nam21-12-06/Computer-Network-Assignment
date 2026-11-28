@@ -11,8 +11,7 @@ Define valid message structure:
     Text          : UTF-8(N)  (1-4096 bytes)
 """
 
-from __future__ import annotations
-from dataclasses import dataclass
+from collections import namedtuple
 from typing import Union
 from uuid import UUID, RFC_4122
 
@@ -46,65 +45,65 @@ def check_scope(kind: int, target_id: int) -> None:
 
     min_target = 0
     if kind == DIRECT:
-        min_target = 1    
+        min_target = 1
     require_int("target_id", target_id, min_target, MAX_U32)
-    
-       
-class ChatMessage:
-    kind: int
-    msg_id: UUID
-    sender_id: int
-    target_id: int
-    sender_seq: int
-    timestamp_ms: int 
-    text: str
-    
-    def __post_init__(self) -> None:
-        check_scope(self.kind, self.target_id)
+
+
+class ChatMessage(namedtuple(
+    "ChatMessage", "kind msg_id sender_id target_id sender_seq timestamp_ms text"
+)):
+    """Immutable, validated chat body with value equality."""
+
+    __slots__ = ()
+
+    def __new__(cls, kind, msg_id, sender_id, target_id, sender_seq, timestamp_ms, text):
+        check_scope(kind, target_id)
         if (
-            not isinstance(self.msg_id, UUID)
-            or self.msg_id.version != 4
-            or self.msg_id.variant != RFC_4122
+            not isinstance(msg_id, UUID)
+            or msg_id.version != 4
+            or msg_id.variant != RFC_4122
         ):
             raise ProtocolError("msg_id must be UUIDv4")
-        
-        require_int("sender_id", self.sender_id, 1, MAX_U32)
-        require_int("sender_seq", self.sender_seq, 1, MAX_SEQUENCE)
-        require_int("timestamp_ms", self.timestamp_ms, 1, MAX_TIMESTAMP_MS)
-        
-        if not isinstance(self.text, str):
+
+        require_int("sender_id", sender_id, 1, MAX_U32)
+        require_int("sender_seq", sender_seq, 1, MAX_SEQUENCE)
+        require_int("timestamp_ms", timestamp_ms, 1, MAX_TIMESTAMP_MS)
+
+        if not isinstance(text, str):
             raise ProtocolError("text must be string")
-        
-        encoded = self.text.encode("utf-8", errors="strict")
-        
+
+        try:
+            encoded = text.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise ProtocolError("text must be valid UTF-8") from exc
+
         if not 1 <= len(encoded) <= MAX_TEXT_BYTES:
             raise ProtocolError("Invalid text length")
-        
-        
-class SyncRequest:
-    scope: int
-    target_id: int
-    after_seq: int
-    limit: int = MAX_SYNC_BATCH
-
-    def __post_init__(self) -> None:
-        check_scope(self.scope, self.target_id)
-        require_int("after_seq", self.after_seq, 0, MAX_SEQUENCE)
-        require_int("limit", self.limit, 1, MAX_SYNC_BATCH)
+        return super(ChatMessage, cls).__new__(
+            cls, kind, msg_id, sender_id, target_id, sender_seq, timestamp_ms, text
+        )
 
 
-class SyncEnd:
-    scope: int
-    target_id: int
-    last_seq: int
-    has_more: bool
+class SyncRequest(namedtuple("SyncRequest", "scope target_id after_seq limit")):
+    __slots__ = ()
 
-    def __post_init__(self) -> None:
-        check_scope(self.scope, self.target_id)
-        require_int("last_seq", self.last_seq, 0, MAX_SEQUENCE)
+    def __new__(cls, scope, target_id, after_seq, limit=MAX_SYNC_BATCH):
+        check_scope(scope, target_id)
+        require_int("after_seq", after_seq, 0, MAX_SEQUENCE)
+        require_int("limit", limit, 1, MAX_SYNC_BATCH)
+        return super(SyncRequest, cls).__new__(cls, scope, target_id, after_seq, limit)
 
-        if type(self.has_more) is not bool:
+
+class SyncEnd(namedtuple("SyncEnd", "scope target_id last_seq has_more")):
+    __slots__ = ()
+
+    def __new__(cls, scope, target_id, last_seq, has_more):
+        check_scope(scope, target_id)
+        require_int("last_seq", last_seq, 0, MAX_SEQUENCE)
+
+        if type(has_more) is not bool:
             raise ProtocolError("has_more must be bool")
+        return super(SyncEnd, cls).__new__(cls, scope, target_id, last_seq, has_more)
 
 
 Message = Union[ChatMessage, SyncRequest, SyncEnd]
