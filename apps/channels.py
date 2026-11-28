@@ -8,6 +8,7 @@ import uuid
 from daemon.http_protocol import (
     build_html_response,
     build_json_response,
+    extract_header_value,
     parse_request_body,
 )
 
@@ -180,7 +181,10 @@ def handle_get_channel_messages(headers="", body=""):
         return err_resp
 
     data = parse_request_body(body) or {}
-    channel_name = str(data.get("channel_name", "") or "general").strip()
+    header_channel = extract_header_value(headers, "X-Channel-Name")
+    channel_name = str(
+        data.get("channel_name") or header_channel or "general"
+    ).strip()
 
     messages = channel_get_messages(channel_name)
     if messages is None:

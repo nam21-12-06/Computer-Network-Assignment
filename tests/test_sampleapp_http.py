@@ -144,13 +144,24 @@ class SampleAppHttpTestCase(unittest.TestCase):
             channels._CHANNEL_MESSAGES.clear()
             channels._CHANNEL_MESSAGES["general"] = []
 
-    def send_http(self, method, path, body="", cookie=None, content_type=None):
+    def send_http(
+        self,
+        method,
+        path,
+        body="",
+        cookie=None,
+        content_type=None,
+        extra_headers=None,
+    ):
         """Send a raw HTTP/1.1 request through HttpAdapter and parse reply."""
         header_lines = [f"{method} {path} HTTP/1.1", "Host: localhost:2026"]
         if content_type:
             header_lines.append(f"Content-Type: {content_type}")
         if cookie:
             header_lines.append(f"Cookie: {cookie}")
+        if extra_headers:
+            for key, val in extra_headers.items():
+                header_lines.append(f"{key}: {val}")
         raw_req = ("\r\n".join(header_lines) + "\r\n\r\n" + body).encode(
             "utf-8"
         )
@@ -413,18 +424,53 @@ class TestPart4ChannelsAndUiHttp(SampleAppHttpTestCase):
         )
 
     def test_chat_ui_404_when_missing_and_200_when_present(self):
-        """GET /chat returns 404 without chat.html and 200 text/html when mocked."""
-        status, hdrs, _ = self.send_http("GET", "/chat")
+        """GET /chat returns 404 when chat.html is missing and 200 text/html when present."""
+        with patch("apps.channels.load_ui_html", return_value=None):
+            status, hdrs, _ = self.send_http("GET", "/chat")
         self.assertEqual(status, "HTTP/1.1 404 Not Found")
         self.assertEqual(hdrs["content-type"], "text/html; charset=utf-8")
 
-        sample_html = "<html><body><h1>Hybrid Chat</h1></body></html>"
-        with patch("apps.channels.load_ui_html", return_value=sample_html):
-            status, hdrs, body = self.send_http("GET", "/chat")
+        status, hdrs, body = self.send_http("GET", "/chat")
         self.assertEqual(status, "HTTP/1.1 200 OK")
         self.assertEqual(hdrs["content-type"], "text/html; charset=utf-8")
         self.assertEqual(int(hdrs["content-length"]), len(body))
-        self.assertEqual(body.decode("utf-8"), sample_html)
+        self.assertIn("StreapRous Hybrid Chat", body.decode("utf-8"))
+
+    def test_get_channel_messages_via_header_and_logout_revokes_session(self):
+        """GET /channels/messages accepts X-Channel-Name and POST /logout revokes cookie."""
+        cookie = self.login_and_get_cookie("alice")
+        status, _, _ = self.send_http(
+            "POST",
+            "/channels/create",
+            json.dumps({"channel_name": "room1"}),
+            cookie=cookie,
+        )
+        self.assertEqual(status, "HTTP/1.1 201 Created")
+
+        status, _, _ = self.send_http(
+            "POST",
+            "/channels/send",
+            json.dumps({"channel_name": "room1", "content": "hello room1"}),
+            cookie=cookie,
+        )
+        self.assertEqual(status, "HTTP/1.1 200 OK")
+
+        status, _, body = self.send_http(
+            "GET",
+            "/channels/messages",
+            cookie=cookie,
+            extra_headers={"X-Channel-Name": "room1"},
+        )
+        self.assertEqual(status, "HTTP/1.1 200 OK")
+        data = json.loads(body.decode("utf-8"))
+        self.assertEqual(data["channel"], "room1")
+        self.assertEqual(data["messages"][0]["content"], "hello room1")
+
+        status, _, _ = self.send_http("POST", "/logout", cookie=cookie)
+        self.assertEqual(status, "HTTP/1.1 200 OK")
+
+        status, _, _ = self.send_http("GET", "/channels", cookie=cookie)
+        self.assertEqual(status, "HTTP/1.1 401 Unauthorized")
 
     def test_teacher_routes_echo_and_async_hello_through_http_adapter(self):
         """Original /echo and async /hello return valid HTTP/1.1 responses."""

@@ -9,6 +9,8 @@ from daemon.http_protocol import (
     parse_request_body,
 )
 
+from . import authentication
+
 _AUTH_LOCK = threading.Lock()
 _ACTIVE_SESSIONS = {}  # session_id -> username
 
@@ -24,6 +26,14 @@ def verify_user(username, password):
     return session_id
 
 
+def revoke_session(session_id):
+    """Invalidate a session token if present."""
+    if not session_id:
+        return
+    with _AUTH_LOCK:
+        _ACTIVE_SESSIONS.pop(session_id, None)
+
+
 def authenticate_session(headers):
     """Validate the client's session_id cookie."""
     cookies = extract_cookies(headers)
@@ -33,6 +43,9 @@ def authenticate_session(headers):
 
     with _AUTH_LOCK:
         username = _ACTIVE_SESSIONS.get(session_id)
+
+    if username is None:
+        username = authentication.session_user(session_id)
 
     if username is None:
         return False, None

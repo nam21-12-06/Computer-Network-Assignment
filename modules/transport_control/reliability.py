@@ -1,6 +1,10 @@
 import queue
 import time
 
+# Safe per-segment TCP payload size (< 1460-byte Ethernet MSS) so raw IP+TCP
+# packets never exceed the 1500-byte MTU and trigger EMSGSIZE on Linux sendto().
+MAX_SEGMENT_SIZE = 1400
+
 
 def check_sequence(client_seq, pkt_seq, payload):
     in_order = (pkt_seq == client_seq)
@@ -27,7 +31,7 @@ def update_timeout(session, sample_rtt):
     return session._replace(estimated_rtt=estimated_rtt, dev_rtt=dev_rtt, rto=rto_new)
 
 
-def send_reliable(s, conn_info, payload):
+def _send_segment_reliable(s, conn_info, payload):
     from streaprous_socket import streaprous_raw_connection as raw
 
     client_key = (conn_info.client_ip, conn_info.client_port)
@@ -55,7 +59,7 @@ def send_reliable(s, conn_info, payload):
                     if client_key in raw.connections:
                         raw.connections[client_key] = session._replace(server_seq=next_seq, waiting=waiting, last_activity=time.time())
                 packet_queue = raw.get_packet_queue(client_key)
-            deadline = sent_at + session.rto
+            deadline = sent_at + max(session.rto, 0.25)
             try:
                 while True:
                     remaining = deadline - time.monotonic()
@@ -83,5 +87,20 @@ def send_reliable(s, conn_info, payload):
             if state:
                 state.cc.on_timeout()
         return -1
-    except Exception:
+    except Exception as exc:
+        print("[Reliability] send_reliable error: {}".format(exc))
         return -1
+
+
+def send_reliable(s, conn_info, payload):
+    if not payload or len(payload) <= MAX_SEGMENT_SIZE:
+        return _send_segment_reliable(s, conn_info, payload)
+
+    total_sent = 0
+    for offset in range(0, len(payload), MAX_SEGMENT_SIZE):
+        chunk = payload[offset:offset + MAX_SEGMENT_SIZE]
+        sent = _send_segment_reliable(s, conn_info, chunk)
+        if sent < 0:
+            return -1
+        total_sent += sent
+    return total_sent

@@ -18,7 +18,7 @@
 import json
 
 from apps import authentication
-from apps.auth import handle_login
+from apps.auth import handle_login, revoke_session
 from apps.channels import (
     handle_chat_ui,
     handle_create_channel,
@@ -69,6 +69,7 @@ def logout(headers, body, cookies=None):
     """Handle user logout via POST request."""
     token = (cookies or {}).get("session_id")
     authentication.delete_session(token)
+    revoke_session(token)
     return (
         json.dumps({"message": "Logged out"}),
         200,

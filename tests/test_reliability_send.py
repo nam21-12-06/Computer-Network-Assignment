@@ -234,6 +234,28 @@ class PendingSendTests(unittest.TestCase):
         self.assertEqual(struct.unpack("!I", sock.sent[0][0][24:28])[0], 0xFFFFFFFE)
         self.assertEqual(raw.connections[self.key].server_seq, 1)
 
+    def test_large_payload_is_segmented_within_mss(self):
+        payload = b"A" * 1400 + b"B" * 1400 + b"C" * 700
+        packet_queue = ScriptedQueue([
+            (incoming_ack(2001 + 1400), ("127.0.0.1", 0)),
+            (incoming_ack(2001 + 2800), ("127.0.0.1", 0)),
+            (incoming_ack(2001 + 3500), ("127.0.0.1", 0)),
+        ])
+        sock = FakeSocket()
+        with patch.object(raw, "get_packet_queue", return_value=packet_queue):
+            result = raw.run_conn_send(sock, self.connection, payload)
+
+        self.assertEqual(result, 3500)
+        self.assertEqual(len(sock.sent), 3)
+        self.assertEqual([len(pkt[40:]) for pkt, _ in sock.sent], [1400, 1400, 700])
+        self.assertEqual(
+            [struct.unpack("!I", pkt[24:28])[0] for pkt, _ in sock.sent],
+            [2001, 3401, 4801],
+        )
+        self.assertEqual(b"".join(pkt[40:] for pkt, _ in sock.sent), payload)
+        self.assertEqual(raw.connections[self.key].server_seq, 2001 + 3500)
+        self.assertIsNone(raw.connections[self.key].waiting)
+
 
 class ReliabilityModuleUnitTests(unittest.TestCase):
     """Direct unit tests for functions in modules/reliability.py."""
