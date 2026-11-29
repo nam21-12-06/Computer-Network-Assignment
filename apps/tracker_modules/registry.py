@@ -23,7 +23,7 @@ class PeerRegistryMixin:
 
     @staticmethod
     def _valid_port(value: object) -> int:
-        if isinstance(value, bool):
+        if isinstance(value, (bool, float)):
             raise TrackerError("listen_port must be an integer from 1 to 65535")
         try:
             port = int(value)
@@ -77,6 +77,8 @@ class PeerRegistryMixin:
 
         with self._lock:
             existing = self._peers.get(normalized_peer_id)
+            if existing and existing.user_id != normalized_user_id:
+                raise TrackerError("peer_id belongs to another user", 409)
             registered_at = existing.registered_at if existing else current_time
             peer = Peer(
                 peer_id=normalized_peer_id,
