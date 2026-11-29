@@ -25,6 +25,7 @@ from .response import Response
 from .dictionary import CaseInsensitiveDict
 from .http_protocol import extract_cookies as parse_cookie_header
 from .http_protocol import format_hook_response
+from .route_helpers import RouteHelpers
 
 import asyncio
 import inspect
@@ -37,7 +38,7 @@ from streaprous_socket.streaprous_raw_connection import (
     close_connection
 )
 
-class HttpAdapter:
+class HttpAdapter(RouteHelpers):
     """
     A mutable :class:`HTTP adapter <HTTP adapter>` for managing client connections
     and routing requests.
@@ -104,7 +105,8 @@ class HttpAdapter:
     def _dispatch_request(self, req, resp):
         """Invoke the matched WebApp route hook or fall back to static Response."""
         if req.hook:
-            kwargs = {"headers": req.headers, "body": req.body}
+            headers = CaseInsensitiveDict(self._route_headers(req))
+            kwargs = {"headers": headers, "body": req.body or ""}
             if "cookies" in inspect.signature(req.hook).parameters:
                 kwargs["cookies"] = req.cookies
             if inspect.iscoroutinefunction(req.hook):
@@ -115,13 +117,14 @@ class HttpAdapter:
                     loop.close()
             else:
                 result = req.hook(**kwargs)
-            if (
-                isinstance(result, tuple)
-                and len(result) == 3
-                and isinstance(result[1], int)
-            ):
-                content, resp.status_code, resp.headers = result
-                return resp.build_response(req, envelop_content=content)
+            if isinstance(result, tuple):
+                if len(result) == 2:
+                    return self._serialize_hook_response(result)
+                if len(result) == 3 and isinstance(result[1], int):
+                    if isinstance(result[0], (dict, list)):
+                        return self._serialize_hook_response(result)
+                    content, resp.status_code, resp.headers = result
+                    return resp.build_response(req, envelop_content=content)
             return format_hook_response(result)
         return resp.build_response(req)
 
