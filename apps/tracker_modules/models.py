@@ -34,7 +34,7 @@ class Peer:
 
 
 class Channel:
-    """A channel and the peer IDs that currently belong to it."""
+    """A channel with user IDs as members; each user may have several peers."""
 
     def __init__(self, channel_id, name, owner_id, created_at, member_ids=None):
         self.channel_id = channel_id

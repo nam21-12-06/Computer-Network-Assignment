@@ -32,7 +32,9 @@ def _error_response(error: TrackerError) -> Tuple[dict, int]:
 
 def _request_ip(headers: dict, payload: dict) -> object:
     """Prefer the connection address injected by HttpAdapter over client JSON."""
-    return headers.get("x-remote-ip") or payload.get("ip")
+    # Endpoint cong bo cho phep peer dung IP rieng khi request di qua proxy.
+    # Day la dia chi ket noi, khong duoc dung de xac thuc danh tinh.
+    return payload.get("advertised_ip") or headers.get("x-remote-ip") or payload.get("ip")
 
 
 @app.route("/tracker/register", methods=["POST"])
@@ -42,9 +44,9 @@ def register_peer(headers: dict, body: object) -> Tuple[dict, int]:
         data = _payload(body)
         peer = tracker.register_peer(
             data.get("peer_id"),
-            data.get("user_id"),
+            data.get("user_id") or data.get("username"),
             _request_ip(headers, data),
-            data.get("listen_port"),
+            data.get("listen_port", data.get("port")),
         )
         return {"peer": peer}, 201
     except TrackerError as error:

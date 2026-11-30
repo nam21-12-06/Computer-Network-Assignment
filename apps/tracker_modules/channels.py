@@ -11,23 +11,25 @@ class ChannelMixin:
         normalized_name = self._required_text(name, "name")
         current_time = self._now(now)
         with self._lock:
+            self._cleanup_locked(current_time)
             owner = self._require_peer_locked(owner_id)
             channel = Channel(
                 channel_id=uuid4().hex,
                 name=normalized_name,
-                owner_id=owner.peer_id,
+                owner_id=owner.user_id,
                 created_at=current_time,
-                member_ids={owner.peer_id},
+                member_ids={owner.user_id},
             )
             self._channels[channel.channel_id] = channel
             return channel.as_dict()
 
     def join_channel(self, peer_id: object, channel_id: object) -> dict:
-        """Add an active peer to a channel. Joining twice is idempotent."""
+        """Join using an active peer; membership belongs to its user account."""
         with self._lock:
+            self._cleanup_locked(self._now(None))
             peer = self._require_peer_locked(peer_id)
             channel = self._require_channel_locked(channel_id)
-            channel.member_ids.add(peer.peer_id)
+            channel.member_ids.add(peer.user_id)
             return channel.as_dict()
 
     def leave_channel(self, peer_id: object, channel_id: object) -> dict:
@@ -35,15 +37,15 @@ class ChannelMixin:
         with self._lock:
             peer = self._require_peer_locked(peer_id, active=False)
             channel = self._require_channel_locked(channel_id)
-            if peer.peer_id not in channel.member_ids:
+            if peer.user_id not in channel.member_ids:
                 raise TrackerError("peer is not a member of this channel", 409)
 
-            channel.member_ids.remove(peer.peer_id)
+            channel.member_ids.remove(peer.user_id)
             if not channel.member_ids:
                 del self._channels[channel.channel_id]
                 return {"channel_id": channel.channel_id, "deleted": True}
 
-            if channel.owner_id == peer.peer_id:
+            if channel.owner_id == peer.user_id:
                 channel.owner_id = sorted(channel.member_ids)[0]
             return channel.as_dict()
 
@@ -54,7 +56,7 @@ class ChannelMixin:
             channels = [
                 channel.as_dict()
                 for channel in self._channels.values()
-                if peer.peer_id in channel.member_ids
+                if peer.user_id in channel.member_ids
             ]
         return sorted(channels, key=lambda channel: (channel["name"], channel["channel_id"]))
 
@@ -65,8 +67,7 @@ class ChannelMixin:
             self._cleanup_locked(self._now(None))
             channel = self._require_channel_locked(channel_id)
             members = []
-            for peer_id in channel.member_ids:
-                peer = self._peers.get(peer_id)
-                if peer is not None and (not active_only or peer.status == "active"):
+            for peer in self._peers.values():
+                if peer.user_id in channel.member_ids and (not active_only or peer.status == "active"):
                     members.append(peer.as_dict())
         return sorted(members, key=lambda peer: peer["peer_id"])

@@ -6,6 +6,28 @@ from apps.tracker import TrackerError, TrackerService
 
 
 class TrackerServiceTests(unittest.TestCase):
+    def test_expired_peer_cannot_create_or_join(self):
+        clock = [100]
+        tracker = TrackerService(clock=lambda: clock[0])
+        tracker.register_peer("a", "alice", "127.0.0.1", 9001)
+        channel = tracker.create_channel("a", "room")
+        clock[0] = 161
+        with self.assertRaises(TrackerError):
+            tracker.create_channel("a", "new")
+        with self.assertRaises(TrackerError):
+            tracker.join_channel("a", channel["channel_id"])
+
+    def test_channels_follow_user_across_devices(self):
+        self.tracker.register_peer("peer-a2", "alice", "127.0.0.1", 9200, now=101)
+        channel = self.tracker.create_channel("peer-a", "room", now=101)
+        self.assertEqual(self.tracker.list_channels_for_peer("peer-a2")[0]["channel_id"], channel["channel_id"])
+        self.assertEqual(len(self.tracker.list_channel_members(channel["channel_id"])), 2)
+
+    def test_invalid_registration_does_not_mutate_registry(self):
+        for port in (True, 1.5, 0, 65536, "invalid"):
+            with self.assertRaises(TrackerError):
+                self.tracker.register_peer("invalid", "u", "127.0.0.1", port)
+        self.assertEqual(len(self.tracker.list_active_peers(now=101)), 2)
     def setUp(self) -> None:
         self.tracker = TrackerService(peer_ttl_seconds=60, clock=lambda: 101)
         self.tracker.register_peer("peer-a", "alice", "192.168.56.10", 9100, now=100)
@@ -70,7 +92,7 @@ class TrackerServiceTests(unittest.TestCase):
         updated = self.tracker.leave_channel("peer-a", channel["channel_id"])
         deleted = self.tracker.leave_channel("peer-b", channel["channel_id"])
 
-        self.assertEqual(updated["owner_id"], "peer-b")
+        self.assertEqual(updated["owner_id"], "bob")
         self.assertEqual(deleted, {"channel_id": channel["channel_id"], "deleted": True})
 
 

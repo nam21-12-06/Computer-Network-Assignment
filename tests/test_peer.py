@@ -85,6 +85,67 @@ class PeerTests(unittest.TestCase):
         await asyncio.sleep(0.13)
         self.assertGreaterEqual(self.tracker.heartbeats, 2)
 
+    def test_simultaneous_connect(self):
+        self.loop.run_until_complete(self._simultaneous())
+
+    async def _simultaneous(self):
+        await asyncio.gather(self.alice.connect_peer("bob"), self.bob.connect_peer("alice"))
+        await self.alice.send("bob", {"test": True})
+        sender, frame = await asyncio.wait_for(self.bob.incoming.get(), 2)
+        self.assertEqual(sender, "alice")
+        self.assertTrue(frame["test"])
+
+    def test_wrong_handshake(self):
+        self.loop.run_until_complete(self._bad_handshake())
+
+    def test_handshake_timeout(self):
+        self.loop.run_until_complete(self._timeout())
+
+    async def _timeout(self):
+        writers = []
+        def silent(reader, writer):
+            writers.append(writer)
+        server = await asyncio.start_server(silent, "127.0.0.1", 0)
+        self.tracker.service.register_peer("silent", "u", "127.0.0.1", server.sockets[0].getsockname()[1])
+        self.alice.connect_timeout = 0.05
+        try:
+            with self.assertRaises(asyncio.TimeoutError):
+                await self.alice.connect_peer("silent")
+            self.assertNotIn("silent", self.alice.connections)
+        finally:
+            for writer in writers:
+                writer.close()
+            server.close()
+            await server.wait_closed()
+
+    async def _bad_handshake(self):
+        async def wrong(reader, writer):
+            await reader.readline()
+            writer.write(b'{"type":"hello","peer_id":"wrong"}\n')
+            await writer.drain()
+            writer.close()
+        server = await asyncio.start_server(wrong, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        self.tracker.service.register_peer("target", "target", "127.0.0.1", port)
+        try:
+            with self.assertRaises(ValueError):
+                await self.alice.connect_peer("target")
+            self.assertNotIn("target", self.alice.connections)
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    def test_closed_target_port(self):
+        self.loop.run_until_complete(self._closed_target())
+
+    async def _closed_target(self):
+        port = self.bob.listen_port
+        await self.bob.close()
+        self.tracker.service.register_peer("bob", "bob", "127.0.0.1", port)
+        with self.assertRaises(OSError):
+            await self.alice.connect_peer("bob")
+        self.assertNotIn("bob", self.alice.connections)
+
 
 if __name__ == "__main__":
     unittest.main()

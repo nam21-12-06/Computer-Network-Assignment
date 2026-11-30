@@ -13,7 +13,7 @@ from apps.peer import PeerNode, TrackerClient
 
 async def run(args):
     node = PeerNode(args.peer_id, args.user_id, TrackerClient(args.tracker),
-                    args.listen_ip, args.listen_port)
+                    args.listen_ip, args.listen_port, advertised_ip=args.advertised_ip)
     await node.start()
     print(f"Peer {node.peer_id} dang lang nghe cong {node.listen_port}", flush=True)
     try:
@@ -34,6 +34,7 @@ def main():
     parser.add_argument("--tracker", required=True, help="Vi du http://192.168.56.10:2027")
     parser.add_argument("--listen-ip", default="0.0.0.0")
     parser.add_argument("--listen-port", type=int, required=True)
+    parser.add_argument("--advertised-ip", help="IP lang nghe co the truy cap tu peer khac")
     parser.add_argument("--connect", action="append", default=[])
     logging.basicConfig(level=logging.INFO)
     loop = asyncio.new_event_loop()

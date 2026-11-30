@@ -15,7 +15,7 @@ class PeerNode(FrameMixin, ConnectionMixin):
 
     def __init__(self, peer_id: str, user_id: str, tracker: TrackerClient,
                  listen_ip: str = "0.0.0.0", listen_port: int = 0,
-                 heartbeat_interval: float = 20.0):
+                 heartbeat_interval: float = 20.0, advertised_ip=None):
         if not peer_id or not user_id or heartbeat_interval <= 0:
             raise ValueError("peer_id, user_id va heartbeat_interval phai hop le")
         self.peer_id = peer_id
@@ -24,6 +24,10 @@ class PeerNode(FrameMixin, ConnectionMixin):
         self.listen_ip = listen_ip
         self.listen_port = listen_port
         self.heartbeat_interval = heartbeat_interval
+        self.advertised_ip = advertised_ip
+        self._connecting = set()
+        self._connect_locks = {}
+        self.connect_timeout = 5
         self.server = None
         self.connections = {}
         self.incoming = asyncio.Queue()
@@ -58,7 +62,7 @@ class PeerNode(FrameMixin, ConnectionMixin):
     async def _register(self) -> None:
         await self.tracker.post("/tracker/register", {
             "peer_id": self.peer_id, "user_id": self.user_id,
-            "listen_port": self.listen_port,
+            "listen_port": self.listen_port, "advertised_ip": self.advertised_ip,
         })
 
     async def _heartbeat_loop(self) -> None:
@@ -67,6 +71,7 @@ class PeerNode(FrameMixin, ConnectionMixin):
             try:
                 await self.tracker.post("/tracker/heartbeat", {
                     "peer_id": self.peer_id, "listen_port": self.listen_port,
+                    "advertised_ip": self.advertised_ip,
                 })
             except TrackerClientError as error:
                 # Neu tracker khoi dong lai va quen peer, dang ky lai sau 404.
