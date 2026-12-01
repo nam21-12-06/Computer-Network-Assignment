@@ -45,7 +45,7 @@ class TrackerServer:
             body = await asyncio.wait_for(reader.readexactly(size), 5)
             adapter.request.prepare((raw + body).decode("utf-8"), self.app.routes)
             if adapter.request.hook:
-                response = adapter._run_route(adapter.request)
+                response = adapter._dispatch_request(adapter.request, adapter.response)
             else:
                 response = adapter._serialize_hook_response(({"error": "route not found"}, 404))
         except (ValueError, UnicodeError, asyncio.IncompleteReadError,

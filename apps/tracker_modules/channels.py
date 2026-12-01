@@ -60,6 +60,21 @@ class ChannelMixin:
             ]
         return sorted(channels, key=lambda channel: (channel["name"], channel["channel_id"]))
 
+    def list_all_channels(self, peer_id: object = None) -> List[dict]:
+        """Return all existing channels and whether the peer's user has joined."""
+        with self._lock:
+            user_id = None
+            if peer_id is not None:
+                peer = self._peers.get(str(peer_id).strip())
+                if peer is not None:
+                    user_id = peer.user_id
+            channels = []
+            for channel in self._channels.values():
+                info = channel.as_dict()
+                info["joined"] = bool(user_id and user_id in channel.member_ids)
+                channels.append(info)
+        return sorted(channels, key=lambda channel: (channel["name"], channel["channel_id"]))
+
     def list_channel_members(self, channel_id: object, active_only: bool = True) -> List[dict]:
         """Return channel members, normally limited to live P2P targets."""
         with self._lock:

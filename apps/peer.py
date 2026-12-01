@@ -93,14 +93,14 @@ class PeerNode(FrameMixin, ConnectionMixin):
             return
         self._closing = True
         self.server.close()
-        await self.server.wait_closed()
-        self.server = None
         for peer_id in list(self.connections):
             await self.disconnect_peer(peer_id)
         for task in list(self._tasks):
             task.cancel()
         if self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
+        await self.server.wait_closed()
+        self.server = None
         try:
             await self.tracker.post("/tracker/disconnect", {"peer_id": self.peer_id})
         except TrackerClientError as error:

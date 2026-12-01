@@ -15,6 +15,7 @@
       --accent: #38bdf8;
       --accent-strong: #0284c7;
       --ok: #22c55e;
+      --warn: #f59e0b;
       --err: #ef4444;
       --mine: #0369a1;
       --other: #273549;
@@ -29,10 +30,7 @@
       flex-direction: column;
       overflow: hidden;
     }
-    button, input {
-      font: inherit;
-      color: var(--text);
-    }
+    button, input { font: inherit; color: var(--text); }
     button {
       background: var(--accent-strong);
       border: none;
@@ -43,11 +41,9 @@
       transition: opacity 0.15s;
     }
     button:hover { opacity: 0.9; }
-    button.secondary {
-      background: #334155;
-      font-weight: 500;
-    }
+    button.secondary { background: #334155; font-weight: 500; }
     button.danger { background: #b91c1c; }
+    button.ok { background: #15803d; }
     button.small { padding: 4px 8px; font-size: 12px; }
     input {
       background: #0b1220;
@@ -66,9 +62,10 @@
       background: var(--panel);
       border-bottom: 1px solid var(--border);
       gap: 12px;
+      flex-wrap: wrap;
     }
-    .brand { font-weight: 700; font-size: 16px; color: var(--accent); }
-    .user-bar { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+    .brand { font-weight: 700; font-size: 16px; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+    .user-bar { display: flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; }
     .badge {
       background: #0b1220;
       border: 1px solid var(--border);
@@ -78,8 +75,24 @@
       color: var(--muted);
     }
     .badge.online { color: var(--ok); border-color: #166534; }
+    .badge.unread {
+      background: var(--err);
+      color: #fff;
+      border-color: var(--err);
+      font-weight: 700;
+      min-width: 20px;
+      text-align: center;
+    }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      margin-right: 4px;
+    }
+    .dot.on { background: var(--ok); }
 
-    /* Auth screen */
     #auth-view {
       flex: 1;
       display: flex;
@@ -89,7 +102,7 @@
     }
     .auth-card {
       width: 100%;
-      max-width: 380px;
+      max-width: 400px;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -101,17 +114,12 @@
     .auth-card h2 { font-size: 20px; }
     .auth-card p { font-size: 13px; color: var(--muted); }
     .field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
-    .auth-mode { display: flex; gap: 8px; font-size: 12px; color: var(--muted); }
+    .auth-mode { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
     .auth-mode label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 
-    /* Main app layout */
-    #app-view {
-      flex: 1;
-      display: none;
-      min-height: 0;
-    }
+    #app-view { flex: 1; display: none; min-height: 0; }
     .sidebar {
-      width: 290px;
+      width: 310px;
       background: var(--panel-alt);
       border-right: 1px solid var(--border);
       display: flex;
@@ -130,7 +138,7 @@
       color: var(--muted);
       margin-bottom: 6px;
     }
-    .list { display: flex; flex-direction: column; gap: 4px; }
+    .list { display: flex; flex-direction: column; gap: 5px; }
     .list-item {
       display: flex;
       align-items: center;
@@ -144,54 +152,37 @@
       gap: 6px;
     }
     .list-item:hover { background: var(--panel); }
-    .list-item.active {
-      background: #1e3a5f;
-      border-color: var(--accent-strong);
-    }
+    .list-item.active { background: #1e3a5f; border-color: var(--accent-strong); }
     .inline-form { display: flex; gap: 6px; margin-top: 6px; }
     .inline-form input { flex: 1; min-width: 0; padding: 6px 8px; font-size: 13px; }
-    .peer-card {
+    .peer-card, .chan-card {
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 7px 9px;
+      border-radius: 7px;
+      padding: 8px 9px;
       font-size: 12px;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 6px;
     }
-    .peer-actions { display: flex; gap: 6px; }
+    .peer-card.active, .chan-card.active { border-color: var(--accent); background: #1e3a5f; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .card-actions { display: flex; gap: 5px; flex-wrap: wrap; }
 
-    /* Chat & P2P workspace */
-    .workspace {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-    .tabs {
+    .workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .chat-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
-      padding: 8px 14px;
+      padding: 10px 16px;
       gap: 10px;
+      flex-wrap: wrap;
     }
-    .tab-buttons { display: flex; gap: 6px; }
-    .tab-btn { background: transparent; color: var(--muted); border: 1px solid transparent; }
-    .tab-btn.active {
-      background: #0b1220;
-      color: var(--accent);
-      border-color: var(--border);
-    }
-    .tab-pane {
-      flex: 1;
-      display: none;
-      flex-direction: column;
-      min-height: 0;
-    }
-    .tab-pane.active { display: flex; }
+    .chat-title { font-weight: 700; font-size: 15px; }
+    .chat-sub { font-size: 12px; color: var(--muted); }
+    .chat-tools { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 
     .messages {
       flex: 1;
@@ -230,40 +221,27 @@
     }
     .composer input { flex: 1; }
 
-    /* P2P panel */
-    .p2p-box {
-      padding: 16px;
+    #toast-container {
+      position: fixed;
+      top: 58px;
+      right: 16px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
-      overflow-y: auto;
-      flex: 1;
+      gap: 8px;
+      z-index: 999;
+      max-width: 340px;
     }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .card h3 { font-size: 14px; color: var(--accent); }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; }
-    .row input { flex: 1; min-width: 120px; }
-    .log-box {
+    .toast {
       background: #0b1220;
-      border: 1px solid var(--border);
+      border: 1px solid var(--accent);
+      border-left: 4px solid var(--accent);
       border-radius: 8px;
-      padding: 10px;
-      font-family: ui-monospace, Consolas, monospace;
-      font-size: 12px;
-      max-height: 220px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
+      padding: 10px 12px;
+      font-size: 13px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
     }
+    .toast-title { font-weight: 700; color: var(--accent); margin-bottom: 3px; font-size: 12px; }
 
     #status-bar {
       padding: 6px 16px;
@@ -275,25 +253,32 @@
     #status-bar.ok { color: var(--ok); }
     #status-bar.err { color: var(--err); }
 
-    @media (max-width: 760px) {
+    @media (max-width: 780px) {
       #app-view { flex-direction: column; }
-      .sidebar { width: 100%; max-height: 40vh; border-right: none; border-bottom: 1px solid var(--border); }
+      .sidebar { width: 100%; max-height: 42vh; border-right: none; border-bottom: 1px solid var(--border); }
     }
   </style>
 </head>
 <body>
   <header>
-    <div class="brand">StreapRous Hybrid Chat</div>
+    <div class="brand">
+      <span>StreapRous Hybrid Chat</span>
+      <span id="mode-badge" class="badge">Đang khởi tạo...</span>
+    </div>
     <div class="user-bar">
+      <span id="peer-badge" class="badge" style="display:none;"></span>
       <span id="user-badge" class="badge">Chưa đăng nhập</span>
+      <button id="sync-btn" class="secondary small" style="display:none;">Đồng bộ (Sync)</button>
       <button id="logout-btn" class="danger small" style="display:none;">Đăng xuất</button>
     </div>
   </header>
 
+  <div id="toast-container"></div>
+
   <section id="auth-view">
     <form id="login-form" class="auth-card">
       <h2>Đăng nhập</h2>
-      <p>Kết nối vào hệ thống chat kênh &amp; P2P StreapRous.</p>
+      <p id="auth-subtitle">Kết nối vào hệ thống chat Hybrid Client–Server &amp; P2P StreapRous.</p>
       <div class="field">
         <label for="login-user">Username</label>
         <input id="login-user" type="text" placeholder="vd: alice hoặc user1" required>
@@ -313,9 +298,17 @@
 
   <main id="app-view">
     <aside class="sidebar">
+      <div id="broadcast-section" style="display:none;">
+        <div class="section-title"><span>Phát sóng P2P</span></div>
+        <div id="broadcast-item" class="list-item">
+          <span># broadcast (tất cả peer đã nối)</span>
+          <span id="unread-group:broadcast" class="badge unread" style="display:none;">0</span>
+        </div>
+      </div>
+
       <div>
         <div class="section-title">
-          <span>Kênh chat</span>
+          <span>Kênh chat (Channels)</span>
           <button id="refresh-channels-btn" class="secondary small" type="button">Tải lại</button>
         </div>
         <div id="channel-list" class="list"></div>
@@ -331,7 +324,7 @@
           <button id="refresh-peers-btn" class="secondary small" type="button">Tải lại</button>
         </div>
         <div id="peer-list" class="list"></div>
-        <form id="submit-peer-form" class="inline-form">
+        <form id="submit-peer-form" class="inline-form" style="display:none;">
           <input id="peer-ip" type="text" placeholder="IP (vd 192.168.13.59)" required>
           <input id="peer-port" type="number" min="1" max="65535" placeholder="Port" style="max-width:85px;" required>
           <button class="small" type="submit">Đăng ký</button>
@@ -340,61 +333,24 @@
     </aside>
 
     <section class="workspace">
-      <div class="tabs">
-        <div class="tab-buttons">
-          <button class="tab-btn active" data-tab="channel-pane" type="button">
-            Kênh: #<span id="active-channel-label">general</span>
-          </button>
-          <button class="tab-btn" data-tab="p2p-pane" type="button">P2P Direct / Broadcast</button>
+      <div class="chat-header">
+        <div>
+          <div id="chat-title" class="chat-title"># general</div>
+          <div id="chat-sub" class="chat-sub">Tin nhắn bất biến (không sửa/xóa)</div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
-          <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--muted);">
-            <input id="auto-refresh-toggle" type="checkbox"> Tự cập nhật (5s)
-          </label>
+        <div class="chat-tools">
           <button id="refresh-messages-btn" class="secondary small" type="button">Làm mới tin</button>
         </div>
       </div>
 
-      <div id="channel-pane" class="tab-pane active">
-        <div id="messages-box" class="messages">
-          <div class="empty">Chưa có tin nhắn nào trong kênh này.</div>
-        </div>
-        <form id="send-channel-form" class="composer">
-          <input id="channel-msg-input" type="text" placeholder="Nhập tin nhắn gửi vào kênh..." autocomplete="off" required>
-          <button type="submit">Gửi</button>
-        </form>
+      <div id="messages-box" class="messages">
+        <div class="empty">Chưa có tin nhắn nào trong hội thoại này.</div>
       </div>
 
-      <div id="p2p-pane" class="tab-pane">
-        <div class="p2p-box">
-          <form id="p2p-direct-form" class="card">
-            <h3>Gửi tin P2P trực tiếp (/send-peer)</h3>
-            <div class="row">
-              <input id="p2p-dest-ip" type="text" placeholder="Peer IP" required>
-              <input id="p2p-dest-port" type="number" min="1" max="65535" placeholder="Peer Port" style="max-width:130px;" required>
-            </div>
-            <div class="row">
-              <input id="p2p-direct-content" type="text" placeholder="Nội dung tin nhắn P2P..." required>
-              <button type="submit">Gửi P2P</button>
-            </div>
-          </form>
-
-          <form id="p2p-broadcast-form" class="card">
-            <h3>Broadcast tới tất cả Peers (/broadcast-peer)</h3>
-            <div class="row">
-              <input id="p2p-broadcast-content" type="text" placeholder="Nội dung broadcast..." required>
-              <button type="submit">Broadcast</button>
-            </div>
-          </form>
-
-          <div class="card">
-            <h3>Nhật ký P2P</h3>
-            <div id="p2p-log" class="log-box">
-              <div style="color:var(--muted);">Chưa có thao tác P2P nào.</div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <form id="send-form" class="composer">
+        <input id="msg-input" type="text" placeholder="Nhập tin nhắn..." autocomplete="off" required>
+        <button type="submit">Gửi</button>
+      </form>
     </section>
   </main>
 
@@ -402,21 +358,26 @@
 
   <script>
     const state = {
-      username: localStorage.getItem('streaprous_user') || '',
-      activeChannel: 'general',
+      hybrid: false,
+      peerId: '',
+      userId: localStorage.getItem('streaprous_user') || '',
+      listenPort: 0,
+      activeScope: 'group',      // 'group' | 'direct'
+      activeTarget: 'broadcast', // 'broadcast' | channel_id | peer_id (or channel_name in legacy)
+      activeLabel: '# broadcast',
       channels: [],
       peers: [],
-      autoTimer: null
+      unread: {},
+      eventCursor: 0,
+      pollTimer: null
     };
 
     const $ = (id) => document.getElementById(id);
 
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    function esc(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
     function setStatus(text, type = '') {
@@ -425,15 +386,23 @@
       bar.className = type;
     }
 
-    function appendP2pLog(text) {
-      const box = $('p2p-log');
-      if (box.firstElementChild && box.firstElementChild.textContent.includes('Chưa có thao tác')) {
-        box.innerHTML = '';
-      }
-      const line = document.createElement('div');
-      line.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
-      box.appendChild(line);
-      box.scrollTop = box.scrollHeight;
+    function convKey(scope, target) {
+      return `${scope}:${target}`;
+    }
+
+    function updateDocumentTitle() {
+      const total = Object.values(state.unread).reduce((a, b) => a + b, 0);
+      document.title = total > 0 ? `(${total}) StreapRous Hybrid Chat` : 'StreapRous Hybrid Chat';
+    }
+
+    function showToast(title, body, onClick) {
+      const box = $('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.innerHTML = `<div class="toast-title">${esc(title)}</div><div>${esc(body)}</div>`;
+      el.onclick = () => { el.remove(); if (onClick) onClick(); };
+      box.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 4500);
     }
 
     async function api(path, options = {}) {
@@ -441,18 +410,15 @@
       const res = await fetch(path, opts);
       let data = {};
       try { data = await res.json(); } catch (_) {}
-      if (res.status === 401 && path !== '/login') {
-        showAuth('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-      }
       return { ok: res.ok, status: res.status, data };
     }
 
     function showAuth(msg = '') {
-      if (state.autoTimer) { clearInterval(state.autoTimer); state.autoTimer = null; }
-      $('auto-refresh-toggle').checked = false;
+      stopPolling();
       $('auth-view').style.display = 'flex';
       $('app-view').style.display = 'none';
       $('logout-btn').style.display = 'none';
+      $('sync-btn').style.display = 'none';
       $('user-badge').textContent = 'Chưa đăng nhập';
       $('user-badge').className = 'badge';
       $('auth-msg').textContent = msg;
@@ -462,149 +428,312 @@
       $('auth-view').style.display = 'none';
       $('app-view').style.display = 'flex';
       $('logout-btn').style.display = 'inline-block';
-      $('user-badge').textContent = state.username ? `User: ${state.username}` : 'Đã đăng nhập';
+      $('user-badge').textContent = state.userId ? `User: ${state.userId}` : 'Đã đăng nhập';
       $('user-badge').className = 'badge online';
+      if (state.hybrid) {
+        $('sync-btn').style.display = 'inline-block';
+        $('broadcast-section').style.display = 'block';
+        $('peer-badge').style.display = 'inline-block';
+        $('peer-badge').textContent = `Peer: ${state.peerId} (P2P :${state.listenPort})`;
+        $('peer-badge').className = 'badge online';
+      } else {
+        $('submit-peer-form').style.display = 'flex';
+      }
+    }
+
+    function stopPolling() {
+      if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+    }
+
+    function startEventPolling() {
+      stopPolling();
+      if (!state.hybrid) return;
+      state.pollTimer = setInterval(pollEvents, 1500);
+    }
+
+    function setActiveConversation(scope, target, label) {
+      state.activeScope = scope;
+      state.activeTarget = target;
+      state.activeLabel = label;
+      delete state.unread[convKey(scope, target)];
+      updateDocumentTitle();
+      $('chat-title').textContent = label;
+      if (state.hybrid) {
+        if (scope === 'direct') {
+          $('chat-sub').textContent = `Nhắn riêng P2P trực tiếp tới ${target} (không qua Tracker) · Tin nhắn bất biến`;
+        } else if (target === 'broadcast') {
+          $('chat-sub').textContent = 'Gửi broadcast P2P tới toàn bộ peer đang kết nối · Tin nhắn bất biến';
+        } else {
+          $('chat-sub').textContent = 'Nhắn nhóm P2P theo thành viên kênh · Tin nhắn bất biến (không sửa/xóa)';
+        }
+      }
+      renderSidebar();
+      loadMessages();
+    }
+
+    function renderSidebar() {
+      if (state.hybrid) {
+        const bKey = convKey('group', 'broadcast');
+        $('broadcast-item').className = 'list-item' + (state.activeScope === 'group' && state.activeTarget === 'broadcast' ? ' active' : '');
+        const bBadge = $('unread-group:broadcast');
+        const bCount = state.unread[bKey] || 0;
+        bBadge.textContent = bCount;
+        bBadge.style.display = bCount > 0 ? 'inline-block' : 'none';
+      }
+      renderChannels();
+      renderPeers();
     }
 
     function renderChannels() {
       const list = $('channel-list');
       list.innerHTML = '';
+      if (!state.channels.length) {
+        list.innerHTML = '<div style="font-size:12px;color:var(--muted);">Chưa có kênh nào. Hãy tạo kênh mới.</div>';
+        return;
+      }
       state.channels.forEach((ch) => {
-        const item = document.createElement('div');
-        item.className = 'list-item' + (ch.name === state.activeChannel ? ' active' : '');
-        item.innerHTML = `
-          <span># ${escapeHtml(ch.name)}</span>
-          <span class="badge">${ch.member_count} tv${ch.joined ? ' · đã vào' : ''}</span>
-        `;
-        item.onclick = () => selectChannel(ch.name, ch.joined);
-        list.appendChild(item);
+        if (state.hybrid) {
+          const cid = ch.channel_id;
+          const isAct = state.activeScope === 'group' && state.activeTarget === cid;
+          const uCount = state.unread[convKey('group', cid)] || 0;
+          const card = document.createElement('div');
+          card.className = 'chan-card' + (isAct ? ' active' : '');
+          card.innerHTML = `
+            <div class="card-top">
+              <strong># ${esc(ch.name)}</strong>
+              <span style="display:flex;gap:4px;align-items:center;">
+                ${uCount ? `<span class="badge unread">${uCount}</span>` : ''}
+                <span class="badge">${ch.member_count || (ch.member_ids || []).length} tv</span>
+              </span>
+            </div>
+            <div style="color:var(--muted);">Chủ kênh: ${esc(ch.owner_id)} · Online: ${(ch.active_peers || []).length}</div>
+            <div class="card-actions">
+              ${ch.joined
+                ? `<button type="button" class="small btn-open">Mở kênh</button>
+                   <button type="button" class="secondary small btn-leave">Rời</button>`
+                : `<button type="button" class="ok small btn-join">Tham gia</button>`}
+            </div>
+          `;
+          if (ch.joined) {
+            card.querySelector('.btn-open').onclick = () => setActiveConversation('group', cid, `# ${ch.name}`);
+            card.querySelector('.btn-leave').onclick = () => leaveChannel(cid, ch.name);
+          } else {
+            card.querySelector('.btn-join').onclick = () => joinChannel(cid, ch.name);
+          }
+          list.appendChild(card);
+        } else {
+          const item = document.createElement('div');
+          item.className = 'list-item' + (state.activeTarget === ch.name ? ' active' : '');
+          item.innerHTML = `<span># ${esc(ch.name)}</span><span class="badge">${ch.member_count} tv</span>`;
+          item.onclick = () => legacySelectChannel(ch.name, ch.joined);
+          list.appendChild(item);
+        }
+      });
+    }
+
+    function renderPeers() {
+      const list = $('peer-list');
+      list.innerHTML = '';
+      if (!state.peers.length) {
+        list.innerHTML = '<div style="font-size:12px;color:var(--muted);">Chưa có peer khác đang online.</div>';
+        return;
+      }
+      state.peers.forEach((p) => {
+        if (state.hybrid) {
+          const pid = p.peer_id;
+          const isAct = state.activeScope === 'direct' && state.activeTarget === pid;
+          const uCount = state.unread[convKey('direct', pid)] || 0;
+          const card = document.createElement('div');
+          card.className = 'peer-card' + (isAct ? ' active' : '');
+          card.innerHTML = `
+            <div class="card-top">
+              <span><span class="dot ${p.connected ? 'on' : ''}"></span><strong>${esc(p.user_id)}</strong> (${esc(pid)})</span>
+              ${uCount ? `<span class="badge unread">${uCount}</span>` : ''}
+            </div>
+            <div style="color:var(--muted);">${esc(p.ip)}:${esc(p.listen_port)} · ${p.connected ? 'Đã nối P2P' : 'Chưa nối'}</div>
+            <div class="card-actions">
+              ${p.connected
+                ? `<button type="button" class="small btn-dm">Nhắn riêng</button>
+                   <button type="button" class="secondary small btn-disc">Ngắt</button>`
+                : `<button type="button" class="ok small btn-conn">Connect P2P</button>`}
+            </div>
+          `;
+          if (p.connected) {
+            card.querySelector('.btn-dm').onclick = () => setActiveConversation('direct', pid, `Direct P2P: ${p.user_id} (${pid})`);
+            card.querySelector('.btn-disc').onclick = () => disconnectPeer(pid);
+          } else {
+            card.querySelector('.btn-conn').onclick = () => connectPeer(pid);
+          }
+          list.appendChild(card);
+        } else {
+          const card = document.createElement('div');
+          card.className = 'peer-card';
+          card.innerHTML = `<div><strong>${esc(p.username || 'peer')}</strong> — ${esc(p.ip)}:${esc(p.port)}</div>`;
+          list.appendChild(card);
+        }
       });
     }
 
     function renderMessages(messages) {
       const box = $('messages-box');
       if (!messages || !messages.length) {
-        box.innerHTML = '<div class="empty">Chưa có tin nhắn nào trong kênh này.</div>';
+        box.innerHTML = '<div class="empty">Chưa có tin nhắn nào trong hội thoại này.</div>';
         return;
       }
       box.innerHTML = messages.map((m) => {
-        const mine = state.username && m.sender === state.username;
-        const ts = m.timestamp ? new Date(m.timestamp * 1000).toLocaleTimeString() : '';
+        const mine = state.hybrid ? !!m.mine : (state.userId && m.sender === state.userId);
+        const sender = state.hybrid
+          ? `${m.sender_user_id} (${m.sender_peer_id})`
+          : m.sender;
+        const tsMs = state.hybrid ? m.timestamp_ms : (m.timestamp ? m.timestamp * 1000 : 0);
+        const ts = tsMs ? new Date(tsMs).toLocaleTimeString() : '';
+        const text = state.hybrid ? m.text : m.content;
+        const seqTag = state.hybrid && m.sender_seq ? ` · #${m.sender_seq}` : '';
         return `
           <div class="msg ${mine ? 'mine' : ''}">
             <div class="msg-meta">
-              <strong>${escapeHtml(m.sender)}</strong>
-              <span>${escapeHtml(ts)}</span>
+              <strong>${esc(sender)}</strong>
+              <span>${esc(ts)}${esc(seqTag)}</span>
             </div>
-            <div class="msg-body">${escapeHtml(m.content)}</div>
+            <div class="msg-body">${esc(text)}</div>
           </div>
         `;
       }).join('');
       box.scrollTop = box.scrollHeight;
     }
 
-    function renderPeers() {
-      const list = $('peer-list');
-      if (!state.peers.length) {
-        list.innerHTML = '<div style="font-size:12px;color:var(--muted);">Chưa có peer nào đăng ký.</div>';
-        return;
-      }
-      list.innerHTML = '';
-      state.peers.forEach((p) => {
-        const card = document.createElement('div');
-        card.className = 'peer-card';
-        card.innerHTML = `
-          <div><strong>${escapeHtml(p.username || 'peer')}</strong> — ${escapeHtml(p.ip)}:${escapeHtml(p.port)}</div>
-          <div class="peer-actions">
-            <button type="button" class="secondary small btn-connect">Connect</button>
-            <button type="button" class="small btn-pick">Nhắn P2P</button>
-          </div>
-        `;
-        card.querySelector('.btn-connect').onclick = () => connectPeer(p.ip, p.port);
-        card.querySelector('.btn-pick').onclick = () => {
-          $('p2p-dest-ip').value = p.ip;
-          $('p2p-dest-port').value = p.port;
-          switchTab('p2p-pane');
-          $('p2p-direct-content').focus();
-        };
-        list.appendChild(card);
-      });
-    }
-
     async function loadChannels() {
-      const res = await api('/channels');
+      const res = await api(state.hybrid ? '/api/channels' : '/channels');
       if (!res.ok) return false;
       state.channels = res.data.channels || [];
       renderChannels();
       return true;
     }
 
-    async function loadMessages() {
-      $('active-channel-label').textContent = state.activeChannel;
-      const res = await api('/channels/messages', {
-        method: 'GET',
-        headers: { 'X-Channel-Name': state.activeChannel }
-      });
-      if (!res.ok) {
-        setStatus(res.data.error || 'Không tải được tin nhắn.', 'err');
-        return;
-      }
-      renderMessages(res.data.messages || []);
-    }
-
-    async function selectChannel(name, alreadyJoined) {
-      state.activeChannel = name;
-      renderChannels();
-      switchTab('channel-pane');
-      if (!alreadyJoined) {
-        const joinRes = await api('/channels/join', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ channel_name: name })
-        });
-        if (joinRes.ok) {
-          setStatus(`Đã tham gia kênh #${name}`, 'ok');
-          await loadChannels();
-        }
-      }
-      await loadMessages();
-    }
-
     async function loadPeers() {
-      const res = await api('/get-list');
+      const res = await api(state.hybrid ? '/api/peers' : '/get-list');
       if (!res.ok) return;
       state.peers = res.data.peers || [];
       renderPeers();
     }
 
-    async function connectPeer(ip, port) {
-      setStatus(`Đang kết nối P2P tới ${ip}:${port}...`);
-      const res = await api('/connect-peer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ip, port })
-      });
-      if (res.ok) {
-        setStatus(`Đã kết nối P2P tới ${ip}:${port}`, 'ok');
-        appendP2pLog(`Connected to ${ip}:${port}`);
+    async function loadMessages() {
+      if (state.hybrid) {
+        const res = await api('/api/messages', {
+          headers: { 'X-Scope': state.activeScope, 'X-Target-Id': state.activeTarget }
+        });
+        if (!res.ok) { setStatus(res.data.error || 'Lỗi tải lịch sử tin.', 'err'); return; }
+        renderMessages(res.data.messages || []);
       } else {
-        setStatus(res.data.error || 'Kết nối P2P thất bại.', 'err');
-        appendP2pLog(`Connect ${ip}:${port} failed: ${res.data.error || res.status}`);
+        const res = await api('/channels/messages', {
+          headers: { 'X-Channel-Name': state.activeTarget }
+        });
+        if (!res.ok) { setStatus(res.data.error || 'Lỗi tải tin nhắn.', 'err'); return; }
+        renderMessages(res.data.messages || []);
       }
     }
 
-    function switchTab(tabId) {
-      document.querySelectorAll('.tab-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.tab === tabId);
+    async function pollEvents() {
+      if (!state.hybrid) return;
+      const res = await api('/api/events', { headers: { 'X-After-Id': String(state.eventCursor) } });
+      if (!res.ok) return;
+      state.eventCursor = res.data.cursor || state.eventCursor;
+      const events = res.data.events || [];
+      let reloadCurrent = false;
+      events.forEach((ev) => {
+        if (ev.name !== 'message_received') return;
+        const p = ev.payload || {};
+        const scope = p.scope;
+        const target = scope === 'direct' ? p.sender_peer_id : p.target_id;
+        const key = convKey(scope, target);
+        const curKey = convKey(state.activeScope, state.activeTarget);
+        const where = scope === 'direct'
+          ? `Direct từ ${p.sender_user_id}`
+          : (target === 'broadcast' ? `Broadcast từ ${p.sender_user_id}` : `#${p.channel_name} · ${p.sender_user_id}`);
+        showToast(`Tin mới (${where})`, p.text, () => {
+          const label = scope === 'direct'
+            ? `Direct P2P: ${p.sender_user_id} (${target})`
+            : (target === 'broadcast' ? '# broadcast' : `# ${p.channel_name}`);
+          setActiveConversation(scope, target, label);
+        });
+        if (key === curKey) {
+          reloadCurrent = true;
+        } else {
+          state.unread[key] = (state.unread[key] || 0) + 1;
+        }
       });
-      document.querySelectorAll('.tab-pane').forEach((p) => {
-        p.classList.toggle('active', p.id === tabId);
-      });
+      if (events.length) {
+        updateDocumentTitle();
+        renderSidebar();
+        if (reloadCurrent) await loadMessages();
+      }
     }
 
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.onclick = () => switchTab(btn.dataset.tab);
-    });
+    async function connectPeer(targetPeerId) {
+      setStatus(`Đang bắt tay P2P trực tiếp tới ${targetPeerId}...`);
+      const res = await api('/api/peers/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target_peer_id: targetPeerId })
+      });
+      if (!res.ok) { setStatus(res.data.error || 'Kết nối P2P thất bại.', 'err'); return; }
+      setStatus(`Đã kết nối P2P trực tiếp tới ${targetPeerId} và đồng bộ tin.`, 'ok');
+      await loadPeers();
+      await loadChannels();
+      await loadMessages();
+    }
+
+    async function disconnectPeer(targetPeerId) {
+      const res = await api('/api/peers/disconnect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target_peer_id: targetPeerId })
+      });
+      if (res.ok) {
+        setStatus(`Đã ngắt kết nối P2P với ${targetPeerId}.`);
+        await loadPeers();
+      }
+    }
+
+    async function joinChannel(cid, name) {
+      const res = await api('/api/channels/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel_id: cid })
+      });
+      if (!res.ok) { setStatus(res.data.error || 'Không tham gia được kênh.', 'err'); return; }
+      setStatus(`Đã tham gia kênh #${name}`, 'ok');
+      await loadChannels();
+      setActiveConversation('group', cid, `# ${name}`);
+    }
+
+    async function leaveChannel(cid, name) {
+      const res = await api('/api/channels/leave', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel_id: cid })
+      });
+      if (!res.ok) { setStatus(res.data.error || 'Không rời được kênh.', 'err'); return; }
+      setStatus(`Đã rời kênh #${name}`);
+      await loadChannels();
+      if (state.activeScope === 'group' && state.activeTarget === cid) {
+        setActiveConversation('group', 'broadcast', '# broadcast');
+      }
+    }
+
+    async function legacySelectChannel(name, joined) {
+      if (!joined) {
+        await api('/channels/join', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channel_name: name })
+        });
+        await loadChannels();
+      }
+      setActiveConversation('group', name, `# ${name}`);
+    }
+
+    $('broadcast-item').onclick = () => setActiveConversation('group', 'broadcast', '# broadcast');
 
     $('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -614,13 +743,16 @@
       const mode = document.querySelector('input[name="auth-mode"]:checked').value;
 
       let res;
-      if (mode === 'basic') {
+      if (state.hybrid) {
+        res = await api('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password, mode })
+        });
+      } else if (mode === 'basic') {
         const bytes = new TextEncoder().encode(`${username}:${password}`);
         const encoded = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
-        res = await api('/login', {
-          method: 'POST',
-          headers: { Authorization: `Basic ${encoded}` }
-        });
+        res = await api('/login', { method: 'POST', headers: { Authorization: `Basic ${encoded}` } });
       } else {
         res = await api('/login', {
           method: 'POST',
@@ -636,58 +768,87 @@
         return;
       }
 
-      state.username = res.data.username || username;
-      localStorage.setItem('streaprous_user', state.username);
+      state.userId = res.data.username || username;
+      if (res.data.listen_port) state.listenPort = res.data.listen_port;
+      localStorage.setItem('streaprous_user', state.userId);
       showApp();
-      setStatus(`Đăng nhập thành công (${state.username}).`, 'ok');
+      setStatus(`Đăng nhập thành công (${state.userId}).`, 'ok');
       await loadChannels();
-      await loadMessages();
       await loadPeers();
+      if (state.hybrid) {
+        setActiveConversation('group', 'broadcast', '# broadcast');
+        startEventPolling();
+      } else {
+        setActiveConversation('group', 'general', '# general');
+      }
     });
 
     $('logout-btn').onclick = async () => {
-      await api('/logout', { method: 'POST' });
-      state.username = '';
+      await api(state.hybrid ? '/api/logout' : '/logout', { method: 'POST' });
+      state.userId = '';
+      state.unread = {};
+      state.eventCursor = 0;
       localStorage.removeItem('streaprous_user');
+      updateDocumentTitle();
       showAuth();
       setStatus('Đã đăng xuất.');
+    };
+
+    $('sync-btn').onclick = async () => {
+      setStatus('Đang đồng bộ tin nhắn từ các peer đang kết nối...');
+      const res = await api('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (res.ok) {
+        setStatus('Đã gửi yêu cầu đồng bộ P2P.', 'ok');
+        setTimeout(async () => { await pollEvents(); await loadMessages(); }, 400);
+      } else {
+        setStatus(res.data.error || 'Đồng bộ thất bại.', 'err');
+      }
     };
 
     $('create-channel-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = $('new-channel-name').value.trim();
       if (!name) return;
-      const res = await api('/channels/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel_name: name })
-      });
-      if (!res.ok) {
-        setStatus(res.data.error || 'Tạo kênh thất bại.', 'err');
-        return;
-      }
+      const res = state.hybrid
+        ? await api('/api/channels/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+        : await api('/channels/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel_name: name }) });
+      if (!res.ok) { setStatus(res.data.error || 'Tạo kênh thất bại.', 'err'); return; }
       $('new-channel-name').value = '';
-      state.activeChannel = name;
       setStatus(`Đã tạo kênh #${name}`, 'ok');
       await loadChannels();
-      await loadMessages();
+      if (state.hybrid && res.data.channel) {
+        setActiveConversation('group', res.data.channel.channel_id, `# ${res.data.channel.name}`);
+      } else {
+        setActiveConversation('group', name, `# ${name}`);
+      }
     });
 
-    $('send-channel-form').addEventListener('submit', async (e) => {
+    $('send-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const content = $('channel-msg-input').value.trim();
-      if (!content) return;
-      const res = await api('/channels/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel_name: state.activeChannel, content })
-      });
-      if (!res.ok) {
-        setStatus(res.data.error || 'Gửi tin nhắn thất bại.', 'err');
-        return;
+      const text = $('msg-input').value.trim();
+      if (!text) return;
+      let res;
+      if (state.hybrid) {
+        res = await api('/api/messages/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scope: state.activeScope, target_id: state.activeTarget, text })
+        });
+      } else {
+        res = await api('/channels/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channel_name: state.activeTarget, content: text })
+        });
       }
-      $('channel-msg-input').value = '';
-      setStatus(`Đã gửi tin vào #${state.activeChannel}`, 'ok');
+      if (!res.ok) { setStatus(res.data.error || 'Gửi tin nhắn thất bại.', 'err'); return; }
+      $('msg-input').value = '';
+      if (state.hybrid) {
+        const sentCount = (res.data.dispatched_peers || []).length;
+        setStatus(`Đã gửi P2P trực tiếp tới ${sentCount} peer.`, 'ok');
+      } else {
+        setStatus(`Đã gửi tin vào #${state.activeTarget}`, 'ok');
+      }
       await loadMessages();
     });
 
@@ -700,74 +861,47 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ip, port })
       });
-      if (!res.ok) {
-        setStatus(res.data.error || 'Đăng ký peer thất bại.', 'err');
-        return;
-      }
+      if (!res.ok) { setStatus(res.data.error || 'Đăng ký peer thất bại.', 'err'); return; }
       setStatus(`Đã đăng ký peer ${ip}:${port}`, 'ok');
       await loadPeers();
-    });
-
-    $('p2p-direct-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const dest_ip = $('p2p-dest-ip').value.trim();
-      const dest_port = Number($('p2p-dest-port').value);
-      const content = $('p2p-direct-content').value.trim();
-      const res = await api('/send-peer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dest_ip, dest_port, content })
-      });
-      if (res.ok) {
-        $('p2p-direct-content').value = '';
-        setStatus(`Đã gửi P2P tới ${dest_ip}:${dest_port}`, 'ok');
-        appendP2pLog(`Sent to ${dest_ip}:${dest_port}: "${content}"`);
-      } else {
-        setStatus(res.data.error || 'Gửi P2P thất bại.', 'err');
-        appendP2pLog(`Send to ${dest_ip}:${dest_port} failed: ${res.data.error || res.status}`);
-      }
-    });
-
-    $('p2p-broadcast-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const content = $('p2p-broadcast-content').value.trim();
-      const res = await api('/broadcast-peer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content })
-      });
-      if (res.ok) {
-        $('p2p-broadcast-content').value = '';
-        const okCount = (res.data.delivered || []).length;
-        const failCount = (res.data.failed || []).length;
-        setStatus(`Broadcast xong: ${okCount} thành công, ${failCount} lỗi.`, 'ok');
-        appendP2pLog(`Broadcast "${content}" -> delivered=${okCount}, failed=${failCount}`);
-      } else {
-        setStatus(res.data.error || 'Broadcast thất bại.', 'err');
-        appendP2pLog(`Broadcast failed: ${res.data.error || res.status}`);
-      }
     });
 
     $('refresh-channels-btn').onclick = loadChannels;
     $('refresh-peers-btn').onclick = loadPeers;
     $('refresh-messages-btn').onclick = loadMessages;
 
-    $('auto-refresh-toggle').addEventListener('change', (e) => {
-      if (state.autoTimer) { clearInterval(state.autoTimer); state.autoTimer = null; }
-      if (e.target.checked) {
-        state.autoTimer = setInterval(async () => {
-          await loadMessages();
-          await loadPeers();
-        }, 5000);
-      }
-    });
-
     (async function init() {
+      const st = await api('/api/state');
+      if (st.ok && st.data && st.data.mode === 'hybrid_p2p') {
+        state.hybrid = true;
+        state.peerId = st.data.peer_id;
+        state.userId = st.data.user_id || state.userId;
+        state.listenPort = st.data.listen_port || 0;
+        $('mode-badge').textContent = 'Hybrid P2P Mode';
+        $('mode-badge').className = 'badge online';
+        $('auth-subtitle').textContent = `Peer "${state.peerId}" sẽ đăng nhập vào Tracker (${st.data.tracker_url}) rồi tự mở kết nối P2P.`;
+        if (state.userId) $('login-user').value = state.userId;
+        if (st.data.started) {
+          showApp();
+          await loadChannels();
+          await loadPeers();
+          setActiveConversation('group', 'broadcast', '# broadcast');
+          startEventPolling();
+          setStatus(`Peer ${state.peerId} sẵn sàng (P2P port ${state.listenPort}).`, 'ok');
+        } else {
+          showAuth();
+        }
+        return;
+      }
+
+      // Fallback: legacy SampleApp mode
+      state.hybrid = false;
+      $('mode-badge').textContent = 'SampleApp Mode';
       const ok = await loadChannels();
       if (ok) {
         showApp();
-        await loadMessages();
         await loadPeers();
+        setActiveConversation('group', 'general', '# general');
         setStatus('Đã khôi phục phiên đăng nhập.', 'ok');
       } else {
         showAuth();
