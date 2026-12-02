@@ -39,6 +39,7 @@ app = StreapRous()
 
 
 @app.route("/login", methods=["POST"])
+@app.route("/login/", methods=["POST"])
 def login(headers="guest", body="anonymous", cookies=None):
     """Handle user login via POST request (Basic Auth or JSON/form payload)."""
     token = (cookies or {}).get("session_id")
@@ -65,6 +66,7 @@ def login(headers="guest", body="anonymous", cookies=None):
 
 
 @app.route("/logout", methods=["POST"])
+@app.route("/logout/", methods=["POST"])
 def logout(headers, body, cookies=None):
     """Handle user logout via POST request."""
     token = (cookies or {}).get("session_id")
@@ -106,36 +108,42 @@ async def hello(headers, body):
 
 
 @app.route("/submit-info", methods=["POST"])
+@app.route("/submit-info/", methods=["POST"])
 def submit_info(headers="", body=""):
     """Register an online peer with the central tracker."""
     return handle_submit_info(headers, body)
 
 
 @app.route("/add-list", methods=["POST"])
+@app.route("/add-list/", methods=["POST"])
 def add_list(headers="", body=""):
     """Add one or more peers to the tracker registry."""
     return handle_add_list(headers, body)
 
 
 @app.route("/get-list", methods=["GET"])
+@app.route("/get-list/", methods=["GET"])
 def get_list(headers="", body=""):
     """Retrieve the list of online peers."""
     return handle_get_list(headers, body)
 
 
 @app.route("/connect-peer", methods=["POST"])
+@app.route("/connect-peer/", methods=["POST"])
 def connect_peer(headers="", body=""):
     """Establish a direct P2P connection to a peer."""
     return handle_connect_peer(headers, body)
 
 
 @app.route("/send-peer", methods=["POST"])
+@app.route("/send-peer/", methods=["POST"])
 def send_peer(headers="", body=""):
     """Send a direct P2P message to one target peer."""
     return handle_send_peer(headers, body)
 
 
 @app.route("/broadcast-peer", methods=["POST"])
+@app.route("/broadcast-peer/", methods=["POST"])
 def broadcast_peer(headers="", body=""):
     """Broadcast a message to all connected peers."""
     return handle_broadcast_peer(headers, body)

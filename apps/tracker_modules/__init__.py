@@ -1,1 +1,1 @@
-"""Thanh phan quan ly peer va channel."""
+"""Peer and channel management components."""

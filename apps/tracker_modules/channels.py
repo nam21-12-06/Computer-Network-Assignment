@@ -1,4 +1,4 @@
-"""Quan ly channel va danh sach thanh vien."""
+"""Channel management and membership tracking."""
 
 from typing import List, Optional
 from uuid import uuid4
@@ -78,7 +78,7 @@ class ChannelMixin:
     def list_channel_members(self, channel_id: object, active_only: bool = True) -> List[dict]:
         """Return channel members, normally limited to live P2P targets."""
         with self._lock:
-            # Cap nhat trang thai truoc khi loc, ke ca khi chua ai goi discovery.
+            # Refresh peer liveness before filtering, even if discovery has not run yet.
             self._cleanup_locked(self._now(None))
             channel = self._require_channel_locked(channel_id)
             members = []

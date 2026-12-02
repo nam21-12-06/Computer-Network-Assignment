@@ -1,4 +1,4 @@
-"""Thiet lap va quan ly ket noi giua cac peer."""
+"""Establish and manage direct connections between peers."""
 
 import asyncio
 import logging
@@ -17,8 +17,8 @@ class ConnectionMixin:
             try:
                 await self._dial_peer(target_peer_id)
             except (EOFError, ConnectionError, OSError):
-                # Hai peer quay so dong thoi: peer co ID nho hon giu ket noi
-                # chu dong. Dau con lai cho incoming handshake hoan thanh.
+                # Simultaneous dial: the peer with the smaller ID keeps the outbound
+                # connection while the other waits for the incoming handshake to finish.
                 for _ in range(50):
                     if target_peer_id in self.connections:
                         return
@@ -31,9 +31,9 @@ class ConnectionMixin:
                 self._connecting.discard(target_peer_id)
 
     async def _dial_peer(self, target_peer_id):
-        """Lay endpoint tu tracker, sau do mo ket noi thang den peer dich."""
+        """Resolve the endpoint from the tracker and open a direct connection to the target peer."""
         if self.server is None or self._closing:
-            raise RuntimeError("peer chua khoi dong")
+            raise RuntimeError("peer is not started")
         if target_peer_id in self.connections:
             return
         result = await self.tracker.post("/tracker/connect-peer", {
@@ -48,9 +48,9 @@ class ConnectionMixin:
             await self._write_frame(writer, {"type": "hello", "peer_id": self.peer_id})
             reply = await asyncio.wait_for(self._read_frame(reader), timeout=self.connect_timeout)
             if reply.get("type") != "hello" or reply.get("peer_id") != target_peer_id:
-                raise ValueError("peer dich tra ve handshake khong hop le")
+                raise ValueError("target peer returned an invalid handshake")
             if self._closing:
-                raise ConnectionError("peer dang dong")
+                raise ConnectionError("peer is closing")
             if target_peer_id in self.connections:
                 await _close_writer(writer)
                 return
@@ -69,18 +69,18 @@ class ConnectionMixin:
             hello = await asyncio.wait_for(self._read_frame(reader), timeout=self.connect_timeout)
             candidate = hello.get("peer_id")
             if hello.get("type") != "hello" or not isinstance(candidate, str) or not candidate or candidate == self.peer_id:
-                raise ValueError("handshake khong hop le")
+                raise ValueError("invalid handshake")
             peer_id = candidate
             if peer_id in self._connecting and self.peer_id < peer_id:
-                raise ConnectionError("giu ket noi chu dong")
+                raise ConnectionError("keeping outbound connection")
             if self._closing or peer_id in self.connections:
-                raise ConnectionError("peer da ket noi hoac dang dong")
-            # Luu truoc await de hai handshake song song khong ghi de nhau.
+                raise ConnectionError("peer is already connected or closing")
+            # Store before awaiting so parallel handshakes cannot overwrite each other.
             self.connections[peer_id] = writer
             await self._write_frame(writer, {"type": "hello", "peer_id": self.peer_id})
             await self._receive_loop(peer_id, reader, writer)
         except (EOFError, ValueError, UnicodeError, ConnectionError, OSError, asyncio.TimeoutError):
-            LOGGER.info("Ket noi den bi dong hoac handshake that bai")
+            LOGGER.info("Incoming peer connection closed or handshake failed")
         finally:
             if self.connections.get(peer_id) is writer:
                 del self.connections[peer_id]
@@ -99,10 +99,10 @@ class ConnectionMixin:
             await _close_writer(writer)
 
     async def send(self, target_peer_id: str, frame: dict) -> None:
-        """Gui frame ung dung qua ket noi P2P da duoc thiet lap."""
+        """Send an application frame over an established P2P connection."""
         writer = self.connections.get(target_peer_id)
         if writer is None:
-            raise ConnectionError("chua ket noi toi peer")
+            raise ConnectionError("not connected to peer")
         await self._write_frame(writer, frame)
 
     async def disconnect_peer(self, peer_id: str) -> None:

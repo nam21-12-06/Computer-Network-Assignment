@@ -1,4 +1,4 @@
-"""HTTP client giao tiep voi tracker."""
+"""HTTP client for communicating with the central tracker."""
 
 import asyncio
 import base64
@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 
 
 class TrackerClientError(Exception):
-    """Tracker khong tra ve ket qua thanh cong."""
+    """Raised when the tracker returns an error or cannot be reached."""
 
     def __init__(self, message: str, status: Optional[int] = None):
         super().__init__(message)
@@ -18,7 +18,7 @@ class TrackerClientError(Exception):
 
 
 class TrackerClient:
-    """HTTP client duoc dua vao thread de khong chan asyncio event loop."""
+    """HTTP client offloaded to a worker thread so it never blocks the asyncio event loop."""
 
     def __init__(self, base_url: str, timeout: float = 5.0):
         self.base_url = base_url.rstrip("/")

@@ -1,4 +1,4 @@
-"""Peer va vong doi ket noi voi tracker."""
+"""Peer node and tracker connection lifecycle."""
 
 import asyncio
 import logging
@@ -11,13 +11,13 @@ LOGGER = logging.getLogger(__name__)
 
 
 class PeerNode(FrameMixin, ConnectionMixin):
-    """Dieu phoi listener, heartbeat va cac ket noi truc tiep."""
+    """Coordinate the P2P listener, tracker heartbeats, and direct peer connections."""
 
     def __init__(self, peer_id: str, user_id: str, tracker: TrackerClient,
                  listen_ip: str = "0.0.0.0", listen_port: int = 0,
                  heartbeat_interval: float = 20.0, advertised_ip=None):
         if not peer_id or not user_id or heartbeat_interval <= 0:
-            raise ValueError("peer_id, user_id va heartbeat_interval phai hop le")
+            raise ValueError("peer_id, user_id, and heartbeat_interval must be valid")
         self.peer_id = peer_id
         self.user_id = user_id
         self.tracker = tracker
@@ -42,9 +42,9 @@ class PeerNode(FrameMixin, ConnectionMixin):
         return task
 
     async def start(self) -> None:
-        """Mo cong lang nghe truoc khi cong bo dia chi cho tracker."""
+        """Open the listening socket before advertising the endpoint to the tracker."""
         if self.server is not None:
-            raise RuntimeError("peer da khoi dong")
+            raise RuntimeError("peer is already started")
         self._closing = False
         self.server = await asyncio.start_server(
             self._accept, self.listen_ip, self.listen_port, limit=MAX_FRAME_BYTES + 1
@@ -74,21 +74,21 @@ class PeerNode(FrameMixin, ConnectionMixin):
                     "advertised_ip": self.advertised_ip,
                 })
             except TrackerClientError as error:
-                # Neu tracker khoi dong lai va quen peer, dang ky lai sau 404.
+                # If the tracker restarted and forgot this peer, re-register after 404.
                 if error.status == 404:
                     try:
                         await self._register()
                     except TrackerClientError:
-                        LOGGER.warning("Khong the dang ky lai voi tracker", exc_info=True)
+                        LOGGER.warning("Failed to re-register with tracker", exc_info=True)
                 else:
-                    LOGGER.warning("Heartbeat khong thanh cong: %s", error)
+                    LOGGER.warning("Heartbeat failed: %s", error)
 
     async def discover(self) -> List[dict]:
         result = await self.tracker.post("/tracker/peers", {"peer_id": self.peer_id})
         return result["peers"]
 
     async def close(self) -> None:
-        """Ngung nhan ket noi, dong peer, huy heartbeat va bao tracker."""
+        """Stop accepting connections, disconnect peers, cancel heartbeats, and notify tracker."""
         if self.server is None:
             return
         self._closing = True
@@ -104,5 +104,5 @@ class PeerNode(FrameMixin, ConnectionMixin):
         try:
             await self.tracker.post("/tracker/disconnect", {"peer_id": self.peer_id})
         except TrackerClientError as error:
-            # Neu tracker mat ket noi, TTL se danh dau peer inactive sau do.
-            LOGGER.warning("Khong the thong bao disconnect: %s", error)
+            # If the tracker is unreachable, TTL expiration will mark the peer inactive.
+            LOGGER.warning("Failed to notify tracker of disconnect: %s", error)

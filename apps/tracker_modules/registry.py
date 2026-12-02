@@ -1,4 +1,4 @@
-"""Dang ky peer va theo doi trang thai hoat dong."""
+"""Peer registration and liveness tracking."""
 
 import ipaddress
 from typing import List, Optional

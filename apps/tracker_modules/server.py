@@ -1,4 +1,4 @@
-"""HTTP listener bat dong bo su dung route cua StreapRous, Python 3.6+."""
+"""Asynchronous HTTP listener using StreapRous routes (Python 3.6+)."""
 
 import asyncio
 from contextlib import suppress
@@ -34,7 +34,7 @@ class TrackerServer:
         adapter = HttpAdapter(self.host, self.port, None,
                               writer.get_extra_info("peername"), self.app.routes)
         try:
-            # Mot HTTP request co the trai qua nhieu TCP segment.
+            # An HTTP request may arrive fragmented across multiple TCP segments.
             raw = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
             headers = adapter.request.prepare_headers(raw.decode("utf-8"))
             if "transfer-encoding" in headers:

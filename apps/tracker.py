@@ -18,7 +18,7 @@ _PEER_REGISTRY = {}  # (ip, port) -> {"ip": str, "port": int, "username": str}
 
 
 class TrackerService(PeerRegistryMixin, ChannelMixin):
-    """Quan ly danh sach peer va channel trong bo nho."""
+    """Manage the in-memory peer registry and chat channels."""
 
     def __init__(
         self,

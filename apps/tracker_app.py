@@ -44,12 +44,14 @@ def _error_response(error: TrackerError) -> Tuple[dict, int]:
 
 def _request_ip(headers: dict, payload: dict) -> object:
     """Prefer the connection address injected by HttpAdapter over client JSON."""
-    # Endpoint cong bo cho phep peer dung IP rieng khi request di qua proxy.
-    # Day la dia chi ket noi, khong duoc dung de xac thuc danh tinh.
+    # Advertised endpoint lets a peer publish its own reachable IP behind a proxy.
+    # This is only a network address and must never be used for identity verification.
     return payload.get("advertised_ip") or headers.get("x-remote-ip") or payload.get("ip")
 
 
+
 @app.route("/login", methods=["POST"])
+@app.route("/login/", methods=["POST"])
 def login(headers: dict, body: object, cookies=None):
     """Authenticate a user via HTTP Basic Auth or JSON credentials."""
     token = (cookies or {}).get("session_id")
@@ -85,6 +87,7 @@ def login(headers: dict, body: object, cookies=None):
 
 
 @app.route("/logout", methods=["POST"])
+@app.route("/logout/", methods=["POST"])
 def logout(headers: dict, body: object, cookies=None):
     """Invalidate the current HTTP session cookie."""
     token = (cookies or {}).get("session_id")
@@ -98,6 +101,7 @@ def logout(headers: dict, body: object, cookies=None):
 
 
 @app.route("/tracker/register", methods=["POST"])
+@app.route("/submit-info", methods=["POST"])
 @app.route("/submit-info/", methods=["POST"])
 def register_peer(headers: dict, body: object) -> Tuple[dict, int]:
     try:
@@ -121,6 +125,40 @@ def register_peer(headers: dict, body: object) -> Tuple[dict, int]:
         return _error_response(error)
 
 
+@app.route("/add-list", methods=["POST"])
+@app.route("/add-list/", methods=["POST"])
+def add_peer_list(headers: dict, body: object) -> Tuple[dict, int]:
+    """Register one peer or a batch of peers into the tracker list."""
+    try:
+        session_user = _session_user(headers)
+        data = _payload(body)
+        raw_items = data.get("peers") if isinstance(data.get("peers"), list) else [data]
+        if not raw_items:
+            raise TrackerError("peer list cannot be empty", 400)
+        added = []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                raise TrackerError("peer entry must be a JSON object", 400)
+            requested_user = item.get("user_id") or item.get("username")
+            if REQUIRE_AUTH and session_user:
+                if requested_user and str(requested_user).strip() != session_user:
+                    raise TrackerError("user_id does not match authenticated session", 403)
+                effective_user = session_user
+            else:
+                effective_user = requested_user or session_user
+            peer = tracker.register_peer(
+                item.get("peer_id"),
+                effective_user,
+                _request_ip(headers, item),
+                item.get("listen_port", item.get("port")),
+            )
+            added.append(peer)
+        peers = tracker.list_active_peers()
+        return {"added": added, "peers": peers, "count": len(peers)}, 200
+    except TrackerError as error:
+        return _error_response(error)
+
+
 @app.route("/tracker/heartbeat", methods=["POST"])
 def heartbeat(headers: dict, body: object) -> Tuple[dict, int]:
     try:
@@ -137,6 +175,7 @@ def heartbeat(headers: dict, body: object) -> Tuple[dict, int]:
 
 
 @app.route("/tracker/peers", methods=["POST"])
+@app.route("/get-list", methods=["GET"])
 @app.route("/get-list/", methods=["GET"])
 def list_peers(headers: dict, body: object) -> Tuple[dict, int]:
     try:
@@ -160,6 +199,7 @@ def disconnect_peer(headers: dict, body: object) -> Tuple[dict, int]:
 
 
 @app.route("/tracker/connect-peer", methods=["POST"])
+@app.route("/connect-peer", methods=["POST"])
 @app.route("/connect-peer/", methods=["POST"])
 def connect_peer(headers: dict, body: object) -> Tuple[dict, int]:
     try:

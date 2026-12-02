@@ -1,4 +1,4 @@
-"""Ho tro goi handler va tao HTTP response cho StreapRous."""
+"""Route handler invocation and HTTP response helpers for StreapRous."""
 
 import asyncio
 import inspect

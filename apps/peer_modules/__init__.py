@@ -1,1 +1,1 @@
-"""Cac thanh phan giao tiep tracker va peer."""
+"""Tracker HTTP client and peer-to-peer connection components."""

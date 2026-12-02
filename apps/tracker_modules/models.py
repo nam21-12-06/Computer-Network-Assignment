@@ -1,4 +1,4 @@
-"""Du lieu peer, channel va loi tracker."""
+"""Peer, channel, and tracker error data models."""
 
 class TrackerError(ValueError):
     """A validation or state error that can be returned by the HTTP API."""

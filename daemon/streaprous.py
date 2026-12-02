@@ -19,6 +19,7 @@ This module provides a StreapRous object to deploy RESTful url web app with rout
 
 from .backend import create_backend
 import asyncio
+import functools
 import inspect
 
 class StreapRous:
@@ -83,11 +84,13 @@ class StreapRous:
             func._route_path = path
             func._route_methods = methods
 
+            @functools.wraps(func)
             def sync_wrapper(*args, **kwargs):
                print("[StreapRous] running sync function...  [{}] {}".format(methods, path))
                result = func(*args, **kwargs)
                return result
 
+            @functools.wraps(func)
             async def async_wrapper(*args, **kwargs):
                print("[StreapRous] running Async function... [{}] {}".format(methods, path))
                result = await func(*args, **kwargs)

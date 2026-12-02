@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -263,13 +263,13 @@
   <header>
     <div class="brand">
       <span>StreapRous Hybrid Chat</span>
-      <span id="mode-badge" class="badge">Đang khởi tạo...</span>
+      <span id="mode-badge" class="badge">Initializing...</span>
     </div>
     <div class="user-bar">
       <span id="peer-badge" class="badge" style="display:none;"></span>
-      <span id="user-badge" class="badge">Chưa đăng nhập</span>
-      <button id="sync-btn" class="secondary small" style="display:none;">Đồng bộ (Sync)</button>
-      <button id="logout-btn" class="danger small" style="display:none;">Đăng xuất</button>
+      <span id="user-badge" class="badge">Not signed in</span>
+      <button id="sync-btn" class="secondary small" style="display:none;">Sync</button>
+      <button id="logout-btn" class="danger small" style="display:none;">Log out</button>
     </div>
   </header>
 
@@ -277,21 +277,21 @@
 
   <section id="auth-view">
     <form id="login-form" class="auth-card">
-      <h2>Đăng nhập</h2>
-      <p id="auth-subtitle">Kết nối vào hệ thống chat Hybrid Client–Server &amp; P2P StreapRous.</p>
+      <h2>Sign In</h2>
+      <p id="auth-subtitle">Connect to the StreapRous Hybrid Client–Server &amp; P2P Chat system.</p>
       <div class="field">
         <label for="login-user">Username</label>
-        <input id="login-user" type="text" placeholder="vd: alice hoặc user1" required>
+        <input id="login-user" type="text" placeholder="e.g. alice or user1" required>
       </div>
       <div class="field">
         <label for="login-pass">Password</label>
-        <input id="login-pass" type="password" placeholder="vd: 123 hoặc password" required>
+        <input id="login-pass" type="password" placeholder="e.g. 123 or password" required>
       </div>
       <div class="auth-mode">
         <label><input type="radio" name="auth-mode" value="json" checked> JSON Login</label>
         <label><input type="radio" name="auth-mode" value="basic"> Basic Auth (user1/password)</label>
       </div>
-      <button type="submit">Đăng nhập</button>
+      <button type="submit">Sign In</button>
       <div id="auth-msg" style="font-size:13px;color:var(--err);"></div>
     </form>
   </section>
@@ -299,35 +299,35 @@
   <main id="app-view">
     <aside class="sidebar">
       <div id="broadcast-section" style="display:none;">
-        <div class="section-title"><span>Phát sóng P2P</span></div>
+        <div class="section-title"><span>P2P Broadcast</span></div>
         <div id="broadcast-item" class="list-item">
-          <span># broadcast (tất cả peer đã nối)</span>
+          <span># broadcast (all connected peers)</span>
           <span id="unread-group:broadcast" class="badge unread" style="display:none;">0</span>
         </div>
       </div>
 
       <div>
         <div class="section-title">
-          <span>Kênh chat (Channels)</span>
-          <button id="refresh-channels-btn" class="secondary small" type="button">Tải lại</button>
+          <span>Channels</span>
+          <button id="refresh-channels-btn" class="secondary small" type="button">Refresh</button>
         </div>
         <div id="channel-list" class="list"></div>
         <form id="create-channel-form" class="inline-form">
-          <input id="new-channel-name" type="text" placeholder="Tên kênh mới..." required>
-          <button class="small" type="submit">Tạo</button>
+          <input id="new-channel-name" type="text" placeholder="New channel name..." required>
+          <button class="small" type="submit">Create</button>
         </form>
       </div>
 
       <div>
         <div class="section-title">
           <span>Online Peers (Tracker)</span>
-          <button id="refresh-peers-btn" class="secondary small" type="button">Tải lại</button>
+          <button id="refresh-peers-btn" class="secondary small" type="button">Refresh</button>
         </div>
         <div id="peer-list" class="list"></div>
         <form id="submit-peer-form" class="inline-form" style="display:none;">
-          <input id="peer-ip" type="text" placeholder="IP (vd 192.168.13.59)" required>
+          <input id="peer-ip" type="text" placeholder="IP (e.g. 192.168.56.10)" required>
           <input id="peer-port" type="number" min="1" max="65535" placeholder="Port" style="max-width:85px;" required>
-          <button class="small" type="submit">Đăng ký</button>
+          <button class="small" type="submit">Register</button>
         </form>
       </div>
     </aside>
@@ -336,25 +336,25 @@
       <div class="chat-header">
         <div>
           <div id="chat-title" class="chat-title"># general</div>
-          <div id="chat-sub" class="chat-sub">Tin nhắn bất biến (không sửa/xóa)</div>
+          <div id="chat-sub" class="chat-sub">Immutable messages (no edit/delete)</div>
         </div>
         <div class="chat-tools">
-          <button id="refresh-messages-btn" class="secondary small" type="button">Làm mới tin</button>
+          <button id="refresh-messages-btn" class="secondary small" type="button">Refresh</button>
         </div>
       </div>
 
       <div id="messages-box" class="messages">
-        <div class="empty">Chưa có tin nhắn nào trong hội thoại này.</div>
+        <div class="empty">No messages in this conversation yet.</div>
       </div>
 
       <form id="send-form" class="composer">
-        <input id="msg-input" type="text" placeholder="Nhập tin nhắn..." autocomplete="off" required>
-        <button type="submit">Gửi</button>
+        <input id="msg-input" type="text" placeholder="Type a message..." autocomplete="off" required>
+        <button type="submit">Send</button>
       </form>
     </section>
   </main>
 
-  <footer id="status-bar">Sẵn sàng.</footer>
+  <footer id="status-bar">Ready.</footer>
 
   <script>
     const state = {
@@ -419,7 +419,7 @@
       $('app-view').style.display = 'none';
       $('logout-btn').style.display = 'none';
       $('sync-btn').style.display = 'none';
-      $('user-badge').textContent = 'Chưa đăng nhập';
+      $('user-badge').textContent = 'Not signed in';
       $('user-badge').className = 'badge';
       $('auth-msg').textContent = msg;
     }
@@ -428,7 +428,7 @@
       $('auth-view').style.display = 'none';
       $('app-view').style.display = 'flex';
       $('logout-btn').style.display = 'inline-block';
-      $('user-badge').textContent = state.userId ? `User: ${state.userId}` : 'Đã đăng nhập';
+      $('user-badge').textContent = state.userId ? `User: ${state.userId}` : 'Signed in';
       $('user-badge').className = 'badge online';
       if (state.hybrid) {
         $('sync-btn').style.display = 'inline-block';
@@ -460,11 +460,11 @@
       $('chat-title').textContent = label;
       if (state.hybrid) {
         if (scope === 'direct') {
-          $('chat-sub').textContent = `Nhắn riêng P2P trực tiếp tới ${target} (không qua Tracker) · Tin nhắn bất biến`;
+          $('chat-sub').textContent = `Direct P2P chat with ${target} (bypassing Tracker) · Immutable messages`;
         } else if (target === 'broadcast') {
-          $('chat-sub').textContent = 'Gửi broadcast P2P tới toàn bộ peer đang kết nối · Tin nhắn bất biến';
+          $('chat-sub').textContent = 'P2P broadcast to all connected peers · Immutable messages';
         } else {
-          $('chat-sub').textContent = 'Nhắn nhóm P2P theo thành viên kênh · Tin nhắn bất biến (không sửa/xóa)';
+          $('chat-sub').textContent = 'P2P channel chat with channel members · Immutable messages (no edit/delete)';
         }
       }
       renderSidebar();
@@ -488,7 +488,7 @@
       const list = $('channel-list');
       list.innerHTML = '';
       if (!state.channels.length) {
-        list.innerHTML = '<div style="font-size:12px;color:var(--muted);">Chưa có kênh nào. Hãy tạo kênh mới.</div>';
+        list.innerHTML = '<div style="font-size:12px;color:var(--muted);">No channels yet. Create a new channel below.</div>';
         return;
       }
       state.channels.forEach((ch) => {
@@ -503,15 +503,15 @@
               <strong># ${esc(ch.name)}</strong>
               <span style="display:flex;gap:4px;align-items:center;">
                 ${uCount ? `<span class="badge unread">${uCount}</span>` : ''}
-                <span class="badge">${ch.member_count || (ch.member_ids || []).length} tv</span>
+                <span class="badge">${ch.member_count || (ch.member_ids || []).length} members</span>
               </span>
             </div>
-            <div style="color:var(--muted);">Chủ kênh: ${esc(ch.owner_id)} · Online: ${(ch.active_peers || []).length}</div>
+            <div style="color:var(--muted);">Owner: ${esc(ch.owner_id)} · Online: ${(ch.active_peers || []).length}</div>
             <div class="card-actions">
               ${ch.joined
-                ? `<button type="button" class="small btn-open">Mở kênh</button>
-                   <button type="button" class="secondary small btn-leave">Rời</button>`
-                : `<button type="button" class="ok small btn-join">Tham gia</button>`}
+                ? `<button type="button" class="small btn-open">Open</button>
+                   <button type="button" class="secondary small btn-leave">Leave</button>`
+                : `<button type="button" class="ok small btn-join">Join</button>`}
             </div>
           `;
           if (ch.joined) {
@@ -524,7 +524,7 @@
         } else {
           const item = document.createElement('div');
           item.className = 'list-item' + (state.activeTarget === ch.name ? ' active' : '');
-          item.innerHTML = `<span># ${esc(ch.name)}</span><span class="badge">${ch.member_count} tv</span>`;
+          item.innerHTML = `<span># ${esc(ch.name)}</span><span class="badge">${ch.member_count} members</span>`;
           item.onclick = () => legacySelectChannel(ch.name, ch.joined);
           list.appendChild(item);
         }
@@ -535,7 +535,7 @@
       const list = $('peer-list');
       list.innerHTML = '';
       if (!state.peers.length) {
-        list.innerHTML = '<div style="font-size:12px;color:var(--muted);">Chưa có peer khác đang online.</div>';
+        list.innerHTML = '<div style="font-size:12px;color:var(--muted);">No other online peers found.</div>';
         return;
       }
       state.peers.forEach((p) => {
@@ -550,11 +550,11 @@
               <span><span class="dot ${p.connected ? 'on' : ''}"></span><strong>${esc(p.user_id)}</strong> (${esc(pid)})</span>
               ${uCount ? `<span class="badge unread">${uCount}</span>` : ''}
             </div>
-            <div style="color:var(--muted);">${esc(p.ip)}:${esc(p.listen_port)} · ${p.connected ? 'Đã nối P2P' : 'Chưa nối'}</div>
+            <div style="color:var(--muted);">${esc(p.ip)}:${esc(p.listen_port)} · ${p.connected ? 'P2P Connected' : 'Not connected'}</div>
             <div class="card-actions">
               ${p.connected
-                ? `<button type="button" class="small btn-dm">Nhắn riêng</button>
-                   <button type="button" class="secondary small btn-disc">Ngắt</button>`
+                ? `<button type="button" class="small btn-dm">Direct Message</button>
+                   <button type="button" class="secondary small btn-disc">Disconnect</button>`
                 : `<button type="button" class="ok small btn-conn">Connect P2P</button>`}
             </div>
           `;
@@ -577,7 +577,7 @@
     function renderMessages(messages) {
       const box = $('messages-box');
       if (!messages || !messages.length) {
-        box.innerHTML = '<div class="empty">Chưa có tin nhắn nào trong hội thoại này.</div>';
+        box.innerHTML = '<div class="empty">No messages in this conversation yet.</div>';
         return;
       }
       box.innerHTML = messages.map((m) => {
@@ -622,13 +622,13 @@
         const res = await api('/api/messages', {
           headers: { 'X-Scope': state.activeScope, 'X-Target-Id': state.activeTarget }
         });
-        if (!res.ok) { setStatus(res.data.error || 'Lỗi tải lịch sử tin.', 'err'); return; }
+        if (!res.ok) { setStatus(res.data.error || 'Failed to load message history.', 'err'); return; }
         renderMessages(res.data.messages || []);
       } else {
         const res = await api('/channels/messages', {
           headers: { 'X-Channel-Name': state.activeTarget }
         });
-        if (!res.ok) { setStatus(res.data.error || 'Lỗi tải tin nhắn.', 'err'); return; }
+        if (!res.ok) { setStatus(res.data.error || 'Failed to load messages.', 'err'); return; }
         renderMessages(res.data.messages || []);
       }
     }
@@ -648,9 +648,9 @@
         const key = convKey(scope, target);
         const curKey = convKey(state.activeScope, state.activeTarget);
         const where = scope === 'direct'
-          ? `Direct từ ${p.sender_user_id}`
-          : (target === 'broadcast' ? `Broadcast từ ${p.sender_user_id}` : `#${p.channel_name} · ${p.sender_user_id}`);
-        showToast(`Tin mới (${where})`, p.text, () => {
+          ? `Direct from ${p.sender_user_id}`
+          : (target === 'broadcast' ? `Broadcast from ${p.sender_user_id}` : `#${p.channel_name} · ${p.sender_user_id}`);
+        showToast(`New message (${where})`, p.text, () => {
           const label = scope === 'direct'
             ? `Direct P2P: ${p.sender_user_id} (${target})`
             : (target === 'broadcast' ? '# broadcast' : `# ${p.channel_name}`);
@@ -670,14 +670,14 @@
     }
 
     async function connectPeer(targetPeerId) {
-      setStatus(`Đang bắt tay P2P trực tiếp tới ${targetPeerId}...`);
+      setStatus(`Initiating direct P2P handshake with ${targetPeerId}...`);
       const res = await api('/api/peers/connect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ target_peer_id: targetPeerId })
       });
-      if (!res.ok) { setStatus(res.data.error || 'Kết nối P2P thất bại.', 'err'); return; }
-      setStatus(`Đã kết nối P2P trực tiếp tới ${targetPeerId} và đồng bộ tin.`, 'ok');
+      if (!res.ok) { setStatus(res.data.error || 'P2P connection failed.', 'err'); return; }
+      setStatus(`Connected directly via P2P to ${targetPeerId} and synced history.`, 'ok');
       await loadPeers();
       await loadChannels();
       await loadMessages();
@@ -690,7 +690,7 @@
         body: JSON.stringify({ target_peer_id: targetPeerId })
       });
       if (res.ok) {
-        setStatus(`Đã ngắt kết nối P2P với ${targetPeerId}.`);
+        setStatus(`Disconnected P2P link with ${targetPeerId}.`);
         await loadPeers();
       }
     }
@@ -701,8 +701,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ channel_id: cid })
       });
-      if (!res.ok) { setStatus(res.data.error || 'Không tham gia được kênh.', 'err'); return; }
-      setStatus(`Đã tham gia kênh #${name}`, 'ok');
+      if (!res.ok) { setStatus(res.data.error || 'Failed to join channel.', 'err'); return; }
+      setStatus(`Joined channel #${name}`, 'ok');
       await loadChannels();
       setActiveConversation('group', cid, `# ${name}`);
     }
@@ -713,8 +713,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ channel_id: cid })
       });
-      if (!res.ok) { setStatus(res.data.error || 'Không rời được kênh.', 'err'); return; }
-      setStatus(`Đã rời kênh #${name}`);
+      if (!res.ok) { setStatus(res.data.error || 'Failed to leave channel.', 'err'); return; }
+      setStatus(`Left channel #${name}`);
       await loadChannels();
       if (state.activeScope === 'group' && state.activeTarget === cid) {
         setActiveConversation('group', 'broadcast', '# broadcast');
@@ -763,8 +763,8 @@
 
       $('login-pass').value = '';
       if (!res.ok) {
-        $('auth-msg').textContent = res.data.error || `Đăng nhập thất bại (${res.status})`;
-        setStatus('Đăng nhập thất bại.', 'err');
+        $('auth-msg').textContent = res.data.error || `Login failed (${res.status})`;
+        setStatus('Login failed.', 'err');
         return;
       }
 
@@ -772,7 +772,7 @@
       if (res.data.listen_port) state.listenPort = res.data.listen_port;
       localStorage.setItem('streaprous_user', state.userId);
       showApp();
-      setStatus(`Đăng nhập thành công (${state.userId}).`, 'ok');
+      setStatus(`Signed in successfully (${state.userId}).`, 'ok');
       await loadChannels();
       await loadPeers();
       if (state.hybrid) {
@@ -791,17 +791,17 @@
       localStorage.removeItem('streaprous_user');
       updateDocumentTitle();
       showAuth();
-      setStatus('Đã đăng xuất.');
+      setStatus('Signed out.');
     };
 
     $('sync-btn').onclick = async () => {
-      setStatus('Đang đồng bộ tin nhắn từ các peer đang kết nối...');
+      setStatus('Synchronizing messages from connected peers...');
       const res = await api('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (res.ok) {
-        setStatus('Đã gửi yêu cầu đồng bộ P2P.', 'ok');
+        setStatus('P2P sync request sent.', 'ok');
         setTimeout(async () => { await pollEvents(); await loadMessages(); }, 400);
       } else {
-        setStatus(res.data.error || 'Đồng bộ thất bại.', 'err');
+        setStatus(res.data.error || 'Sync failed.', 'err');
       }
     };
 
@@ -812,9 +812,9 @@
       const res = state.hybrid
         ? await api('/api/channels/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
         : await api('/channels/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel_name: name }) });
-      if (!res.ok) { setStatus(res.data.error || 'Tạo kênh thất bại.', 'err'); return; }
+      if (!res.ok) { setStatus(res.data.error || 'Failed to create channel.', 'err'); return; }
       $('new-channel-name').value = '';
-      setStatus(`Đã tạo kênh #${name}`, 'ok');
+      setStatus(`Created channel #${name}`, 'ok');
       await loadChannels();
       if (state.hybrid && res.data.channel) {
         setActiveConversation('group', res.data.channel.channel_id, `# ${res.data.channel.name}`);
@@ -841,13 +841,13 @@
           body: JSON.stringify({ channel_name: state.activeTarget, content: text })
         });
       }
-      if (!res.ok) { setStatus(res.data.error || 'Gửi tin nhắn thất bại.', 'err'); return; }
+      if (!res.ok) { setStatus(res.data.error || 'Failed to send message.', 'err'); return; }
       $('msg-input').value = '';
       if (state.hybrid) {
         const sentCount = (res.data.dispatched_peers || []).length;
-        setStatus(`Đã gửi P2P trực tiếp tới ${sentCount} peer.`, 'ok');
+        setStatus(`Sent directly via P2P to ${sentCount} peer(s).`, 'ok');
       } else {
-        setStatus(`Đã gửi tin vào #${state.activeTarget}`, 'ok');
+        setStatus(`Sent message to #${state.activeTarget}`, 'ok');
       }
       await loadMessages();
     });
@@ -861,8 +861,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ip, port })
       });
-      if (!res.ok) { setStatus(res.data.error || 'Đăng ký peer thất bại.', 'err'); return; }
-      setStatus(`Đã đăng ký peer ${ip}:${port}`, 'ok');
+      if (!res.ok) { setStatus(res.data.error || 'Failed to register peer.', 'err'); return; }
+      setStatus(`Registered peer ${ip}:${port}`, 'ok');
       await loadPeers();
     });
 
@@ -879,7 +879,7 @@
         state.listenPort = st.data.listen_port || 0;
         $('mode-badge').textContent = 'Hybrid P2P Mode';
         $('mode-badge').className = 'badge online';
-        $('auth-subtitle').textContent = `Peer "${state.peerId}" sẽ đăng nhập vào Tracker (${st.data.tracker_url}) rồi tự mở kết nối P2P.`;
+        $('auth-subtitle').textContent = `Peer "${state.peerId}" will sign in to Tracker (${st.data.tracker_url}) and start P2P networking.`;
         if (state.userId) $('login-user').value = state.userId;
         if (st.data.started) {
           showApp();
@@ -887,7 +887,7 @@
           await loadPeers();
           setActiveConversation('group', 'broadcast', '# broadcast');
           startEventPolling();
-          setStatus(`Peer ${state.peerId} sẵn sàng (P2P port ${state.listenPort}).`, 'ok');
+          setStatus(`Peer ${state.peerId} is ready (P2P port ${state.listenPort}).`, 'ok');
         } else {
           showAuth();
         }
@@ -902,7 +902,7 @@
         showApp();
         await loadPeers();
         setActiveConversation('group', 'general', '# general');
-        setStatus('Đã khôi phục phiên đăng nhập.', 'ok');
+        setStatus('Restored active session.', 'ok');
       } else {
         showAuth();
       }
