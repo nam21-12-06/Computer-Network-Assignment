@@ -1,3 +1,5 @@
+"""Sliding-window reliable delivery, RTT/RTO estimation, and zero-window probing."""
+
 import time
 
 
@@ -9,6 +11,8 @@ MAX_RTO = 60.0
 
 
 class PendingSegment:
+    """Track an unacknowledged in-flight TCP segment."""
+
     def __init__(self, seq, payload, sent_at):
         self.seq = seq
         self.payload = payload
@@ -17,10 +21,12 @@ class PendingSegment:
 
 
 def sequence_offset(seq, start):
+    """Compute signed 32-bit modular sequence-number distance from start."""
     return (seq - start + SEQ_MOD // 2) % SEQ_MOD - SEQ_MOD // 2
 
 
 def update_timeout(session, sample_rtt):
+    """Update EWMA RTT estimates and RTO using Jacobson/Karels equations."""
     estimated_rtt = 0.875 * session.estimated_rtt + 0.125 * sample_rtt
     dev_rtt = 0.75 * session.dev_rtt + 0.25 * abs(sample_rtt - estimated_rtt)
     return session._replace(
@@ -31,6 +37,7 @@ def update_timeout(session, sample_rtt):
 
 
 def receive_ack(session, state, seq, ack, window, pure_ack):
+    """Process an incoming ACK, update peer rwnd, and advance the send window."""
     oldest_seq = state.pending[0].seq if state.pending else session.server_seq
     acknowledged = (ack - oldest_seq) % SEQ_MOD
     in_flight = (session.server_seq - oldest_seq) % SEQ_MOD
@@ -73,6 +80,7 @@ def receive_ack(session, state, seq, ack, window, pure_ack):
 
 
 def transmit(raw, sock, session, state, seq, payload):
+    """Send a single TCP data segment advertising the current receive window."""
     raw.send_tcp_data_segment(
         sock, session.server_ip, session.client_ip, session.server_port, session.client_port,
         seq=seq, ack_seq=session.client_seq, payload=payload, window=state.rcv.advertise(),
@@ -80,6 +88,7 @@ def transmit(raw, sock, session, state, seq, payload):
 
 
 def send_new_data(raw, sock, key, session, state, payload, probe=False):
+    """Transmit new payload bytes, record them in flight, and advance server_seq."""
     sent_at = time.monotonic()
     transmit(raw, sock, session, state, session.server_seq, payload)
     if not state.pending:
@@ -94,6 +103,7 @@ def send_new_data(raw, sock, key, session, state, payload, probe=False):
 
 
 def send_reliable(sock, conn_info, payload):
+    """Reliably transmit payload over a raw-socket connection."""
     from streaprous_socket import streaprous_raw_connection as raw
 
     key = (conn_info.client_ip, conn_info.client_port)
@@ -113,6 +123,7 @@ def send_reliable(sock, conn_info, payload):
 
 
 def send_with_window(raw, sock, key, state, payload):
+    """Stream payload under sliding-window flow, congestion, and RTO control."""
     sent = 0
     probe_at = None
     probe_interval = None
@@ -138,7 +149,9 @@ def send_with_window(raw, sock, key, state, payload):
                     probe_seq = first.seq
                 else:
                     probe_seq = session.server_seq
-                    send_new_data(raw, sock, key, session, state, payload[sent:sent + 1], probe=True)
+                    send_new_data(
+                        raw, sock, key, session, state, payload[sent:sent + 1], probe=True
+                    )
                     sent += 1
                 probe_interval = min(2 * probe_interval, MAX_RTO)
                 probe_at = now + probe_interval

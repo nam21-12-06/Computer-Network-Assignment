@@ -22,6 +22,7 @@ class Peer:
         self.status = status
 
     def as_dict(self) -> dict:
+        """Serialize the peer record into a JSON-compatible dictionary."""
         return {
             "peer_id": self.peer_id,
             "user_id": self.user_id,
@@ -44,6 +45,7 @@ class Channel:
         self.member_ids = set() if member_ids is None else set(member_ids)
 
     def as_dict(self) -> dict:
+        """Serialize the channel metadata into a JSON-compatible dictionary."""
         return {
             "channel_id": self.channel_id,
             "name": self.name,

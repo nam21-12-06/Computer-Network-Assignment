@@ -12,6 +12,7 @@ from apps.peer import PeerNode, TrackerClient
 
 
 async def run_hybrid_ui(args):
+    """Run the peer node alongside its local HTTP Web UI server."""
     from apps.peer_modules.messaging_bridge import HybridPeerApp
     from apps.peer_modules.web_ui import PeerWebUIServer
 
@@ -49,6 +50,7 @@ async def run_hybrid_ui(args):
 
 
 async def run(args):
+    """Run the peer node in either Web UI or headless CLI mode."""
     if args.ui_port is not None:
         await run_hybrid_ui(args)
         return
@@ -68,20 +70,36 @@ async def run(args):
 
 
 def main():
+    """Parse command-line options and launch the peer event loop."""
     parser = argparse.ArgumentParser(description="Peer discovery and direct P2P connection")
     parser.add_argument("--peer-id", required=True)
     parser.add_argument("--user-id", required=True)
-    parser.add_argument("--tracker", required=True, help="Tracker URL, e.g. http://192.168.56.10:2027")
+    parser.add_argument(
+        "--tracker", required=True, help="Tracker URL, e.g. http://192.168.56.10:2027"
+    )
     parser.add_argument("--listen-ip", default="0.0.0.0")
     parser.add_argument("--listen-port", type=int, required=True)
     parser.add_argument("--advertised-ip", help="Reachable IP address advertised to other peers")
     parser.add_argument("--connect", action="append", default=[])
-    parser.add_argument("--ui-port", type=int, default=None, help="Launch local Web UI for this peer (e.g. 8101)")
+    parser.add_argument(
+        "--ui-port",
+        type=int,
+        default=None,
+        help="Launch local Web UI for this peer (e.g. 8101)",
+    )
     parser.add_argument("--ui-host", default="0.0.0.0", help="Host IP to bind the local Web UI")
-    parser.add_argument("--db-path", default=":memory:", help="SQLite file path for message storage (default: :memory:)")
-    parser.add_argument("--password", default=None, help="Auto-login to Tracker when starting the UI")
+    parser.add_argument(
+        "--db-path",
+        default=":memory:",
+        help="SQLite file path for message storage (default: :memory:)",
+    )
+    parser.add_argument(
+        "--password", default=None, help="Auto-login to Tracker when starting the UI"
+    )
     parser.add_argument("--auth-mode", choices=("json", "basic"), default="json")
-    parser.add_argument("--auto-start", action="store_true", help="Start PeerNode immediately without login")
+    parser.add_argument(
+        "--auto-start", action="store_true", help="Start PeerNode immediately without login"
+    )
     logging.basicConfig(level=logging.INFO)
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)

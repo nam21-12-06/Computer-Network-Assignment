@@ -1,3 +1,5 @@
+"""Immutable append-only SQLite store for P2P chat messages."""
+
 import sqlite3
 import time
 from pathlib import Path
@@ -18,10 +20,11 @@ from .models import (
 
 
 class MessageConflict(ValueError):
-    pass
+    """Raised when a duplicate message ID arrives with conflicting content."""
 
 
 class MessageStore:
+    """Thread-safe SQLite store persisting immutable peer chat messages."""
     def __init__(self, db_path: Union[str, Path], local_peer_id: int) -> None:
         require_int("local_peer_id", local_peer_id, 1, MAX_U32)
         self.local_peer_id = local_peer_id
@@ -233,5 +236,6 @@ class MessageStore:
         return [self._row_to_message(row) for row in reversed(rows)]
 
     def close(self) -> None:
+        """Close the underlying SQLite database connection."""
         with self._lock:
             self._conn.close()

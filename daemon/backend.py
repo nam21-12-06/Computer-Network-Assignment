@@ -47,7 +47,6 @@ import argparse
 import asyncio
 import inspect
 
-from .response import *
 from .httpadapter import HttpAdapter
 from .dictionary import CaseInsensitiveDict
 
@@ -106,13 +105,17 @@ def handle_client_callback(server, ip, port,conn, addr, routes):
 def handle_client_raw(server, conn_info, routes):
     """
     Handle client connection using streaprous raw connection.
-    
+
     :param server: Raw socket
     :param conn_info: conn_struct tuple for the established connection
     :param routes (dict): Dictionary of route handlers.
     """
-    print("[Backend] Invoke handle_client_raw for {}:{}".format(conn_info.client_ip, conn_info.client_port))
-    
+    print(
+        "[Backend] Invoke handle_client_raw for {}:{}".format(
+            conn_info.client_ip, conn_info.client_port
+        )
+    )
+
     # Create HttpAdapter with connection info
     daemon = HttpAdapter(
         conn_info.server_ip,
@@ -121,23 +124,21 @@ def handle_client_raw(server, conn_info, routes):
         (conn_info.client_ip, conn_info.client_port),
         routes
     )
-    
+
     # Store connection info for use in HttpAdapter
     daemon.conn_info = conn_info
     daemon.raw_socket = server
-    
+
     # Handle client using raw connection
     daemon.handle_client_raw(server, conn_info, routes)
 
 
 # Coroutine async/await for handling new client
 async def handle_client_coroutine(reader, writer):
-    """
-    Coroutine in async communication to initialize connection instance
-    then delegates the client handling logic to it.
+    """Handle an incoming async client stream via HttpAdapter.
 
     :param reader (StreamReader): Stream reader wrapper.
-    :param write (Stream write): Stream write wrapper.
+    :param writer (StreamWriter): Stream writer wrapper.
     """
     addr = writer.get_extra_info("peername")
     print("[Backend] Invoke handle_client_coroutine accepted connection from {}".format(addr))
@@ -147,7 +148,9 @@ async def handle_client_coroutine(reader, writer):
         daemon = HttpAdapter(None, None, None, None, None)
         await daemon.handle_client_coroutine(reader, writer)
 
+
 async def async_server(ip="0.0.0.0", port=7000, routes={}):
+    """Start an asyncio TCP server serving registered routes."""
     print("[Backend] async_server **ASYNC** listening on port {}".format(port))
     if routes != {}:
         print("[Backend] route settings")
@@ -164,15 +167,14 @@ async def async_server(ip="0.0.0.0", port=7000, routes={}):
 
 
 def run_backend(ip, port, routes, interface=None):
-    """
-    Starts the backend server, binds to the specified IP and port, and listens for incoming
-    connections using streaprous_raw_connection for external IPs or standard sockets for localhost.
-    Each connection is handled in a separate thread.
+    """Start the backend server and listen for raw-socket connections.
+
+    Each connection is handled in a separate daemon thread.
 
     :param ip (str): IP address to bind the server.
     :param port (int): Port number to listen on.
     :param routes (dict): Dictionary of route handlers.
-    :param interface (str, optional): Network interface to bind to. Defaults to platform default.
+    :param interface (str, optional): Network interface to bind to.
     """
     # This global variable to configure the asynchrnous mode or not
     global mode_async
@@ -191,7 +193,7 @@ def run_backend(ip, port, routes, interface=None):
 
     # Check if IP is localhost/loopback
     is_localhost = (ip == "127.0.0.1" or ip == "::1" or ip.startswith("127.") or ip == "localhost")
-    
+
     if is_localhost:
         raise ValueError("Invalid localhost address")
         return
@@ -205,7 +207,7 @@ def run_backend(ip, port, routes, interface=None):
     try:
         # Create raw socket
         server = create_raw_socket()
-        
+
         print("[Backend] Listening on port {}".format(port))
         if routes != {}:
             print("[Backend] route settings")
@@ -219,12 +221,16 @@ def run_backend(ip, port, routes, interface=None):
         while True:
             # Accept connection using raw socket handshake
             conn_info = accept(server, ip, port, interface)
-            
+
             if conn_info is None:
                 continue
-                
-            print("[Backend] Accepted connection from {}:{}".format(conn_info.client_ip, conn_info.client_port))
-            
+
+            print(
+                "[Backend] Accepted connection from {}:{}".format(
+                    conn_info.client_ip, conn_info.client_port
+                )
+            )
+
             # Handle client in a separate thread
             client_thread = threading.Thread(
                 target=handle_client_raw,
@@ -244,15 +250,15 @@ def run_backend(ip, port, routes, interface=None):
 def run_backend_standard(ip, port, routes):
     """
     Starts the backend server using standard sockets for localhost connections.
-    
+
     :param ip (str): IP address to bind the server.
     :param port (int): Port number to listen on.
     :param routes (dict): Dictionary of route handlers.
     """
     global mode_async
-    
+
     print("[Backend] run_backend_standard with routes={}".format(routes))
-    
+
     # Process async stream for registering the service and terminate
     if mode_async == "coroutine":
         loop = asyncio.new_event_loop()
@@ -287,7 +293,7 @@ def run_backend_standard(ip, port, routes):
             # Accept connection
             conn, addr = server.accept()
             print("[Backend] Accepted connection from {}:{}".format(addr[0], addr[1]))
-            
+
             # Handle client in a separate thread
             client_thread = threading.Thread(
                 target=handle_client,

@@ -6,6 +6,8 @@ from .models import Channel, TrackerError
 
 
 class ChannelMixin:
+    """Mixin implementing channel lifecycle and membership operations."""
+
     def create_channel(self, owner_id: object, name: object, now: Optional[float] = None) -> dict:
         """Create a channel and add the active owner as its first member."""
         normalized_name = self._required_text(name, "name")
@@ -83,6 +85,8 @@ class ChannelMixin:
             channel = self._require_channel_locked(channel_id)
             members = []
             for peer in self._peers.values():
-                if peer.user_id in channel.member_ids and (not active_only or peer.status == "active"):
+                if peer.user_id in channel.member_ids and (
+                    not active_only or peer.status == "active"
+                ):
                     members.append(peer.as_dict())
         return sorted(members, key=lambda peer: peer["peer_id"])

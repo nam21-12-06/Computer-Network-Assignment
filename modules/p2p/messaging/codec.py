@@ -1,3 +1,5 @@
+"""Binary encoder and decoder for P2P chat and synchronization frames."""
+
 import struct
 from uuid import UUID
 
@@ -17,6 +19,7 @@ MAX_BODY_BYTES = _CHAT.size + MAX_TEXT_BYTES
 
 
 def encode_body(message: Message) -> bytes:
+    """Serialize a ChatMessage, SyncRequest, or SyncEnd into binary bytes."""
     if isinstance(message, ChatMessage):
         raw = message.text.encode("utf-8", errors="strict")
         return _CHAT.pack(
@@ -54,6 +57,7 @@ def encode_body(message: Message) -> bytes:
 
 
 def decode_body(raw: bytes) -> Message:
+    """Deserialize binary payload bytes into a validated message model."""
     if type(raw) is not bytes:
         raise ProtocolError("body must be bytes")
 

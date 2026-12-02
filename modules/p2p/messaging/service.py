@@ -11,11 +11,11 @@ from .sync import SyncManager
 
 
 class PeerUnavailable(RuntimeError):
-    pass
+    """Raised when a direct message targets an unconnected peer."""
 
 
 class ChannelAccessDenied(RuntimeError):
-    pass
+    """Raised when a peer attempts to access a channel without membership."""
 
 
 SendReport = namedtuple(
@@ -24,23 +24,31 @@ SendReport = namedtuple(
 
 
 class TransportPort(object):
+    """Abstract transport interface for dispatching encoded message bodies."""
+
     def send(self, peer_id, body):
         """Accept one complete body, or raise on failure; no delivery receipt."""
         raise NotImplementedError
 
 
 class DirectoryPort(object):
+    """Abstract directory interface exposing peer connectivity and membership."""
+
     def connected_peers(self):
+        """Return the set of currently connected peer IDs."""
         raise NotImplementedError
 
     def channel_members(self, channel_id):
+        """Return the set of peer IDs belonging to channel_id."""
         raise NotImplementedError
 
     def is_channel_member(self, peer_id, channel_id):
+        """Return True if peer_id is a member of channel_id."""
         raise NotImplementedError
 
 
 class MessagingService(object):
+    """Coordinate outgoing/incoming P2P messages, storage, sync, and events."""
     def __init__(self, local_peer_id, store, transport, directory, events):
         require_int("local_peer_id", local_peer_id, 1, MAX_U32)
         if store.local_peer_id != local_peer_id:
@@ -82,6 +90,7 @@ class MessagingService(object):
         return SendReport(message.msg_id, attempted, tuple(dispatched), tuple(failed))
 
     def send_direct(self, receiver_id, text):
+        """Persist and dispatch a direct message to one connected peer."""
         require_int("receiver_id", receiver_id, 1, MAX_U32)
         if receiver_id == self.local_peer_id:
             raise ProtocolError("cannot send direct message to self")
@@ -92,6 +101,7 @@ class MessagingService(object):
         return self._send_to(message, [receiver_id])
 
     def send_broadcast(self, text, channel_id=0):
+        """Persist and multicast a group message to channel or broadcast peers."""
         check_scope(GROUP, channel_id)
         if channel_id and not self.directory.is_channel_member(
             self.local_peer_id, channel_id
@@ -132,10 +142,13 @@ class MessagingService(object):
         return inserted
 
     def request_sync(self, peer_id, scope, target_id, limit=MAX_SYNC_BATCH):
+        """Request missed message replay from peer_id for the given scope."""
         return self.sync.request(peer_id, scope, target_id, limit)
 
     def on_peer_disconnected(self, peer_id):
+        """Clean up pending sync streams after peer_id disconnects."""
         self.sync.on_connection_closed(peer_id)
 
     def history(self, kind, target_id, limit=50):
+        """Return persisted message history for a direct or group conversation."""
         return self.store.history(kind, target_id, limit)

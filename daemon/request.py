@@ -14,15 +14,14 @@
 daemon.request
 ~~~~~~~~~~~~~~~~~
 
-This module provides a Request object to manage and persist 
+This module provides a Request object to manage and persist
 request settings (cookies, auth, proxies).
 """
 from .dictionary import CaseInsensitiveDict
 from http.cookies import CookieError, SimpleCookie
 
 class Request():
-    """The fully mutable "class" `Request <Request>` object,
-    containing the exact bytes that will be sent to the server.
+    """Represent a parsed HTTP request with headers, cookies, body, and route hook.
 
     Instances are generated from a "class" `Request <Request>` object, and
     should not be instantiated manually; doing so may produce undesirable
@@ -59,7 +58,7 @@ class Request():
         #: dictionary of HTTP headers.
         self.headers = None
         #: HTTP path
-        self.path = None        
+        self.path = None
         # The cookies set used to create Cookie header
         self.cookies = None
         #: request body to send to the server.
@@ -74,6 +73,7 @@ class Request():
         self.hook = None
 
     def extract_request_line(self, request):
+        """Parse the HTTP request line into (method, path, version)."""
         try:
             lines = request.splitlines()
             first_line = lines[0]
@@ -85,7 +85,7 @@ class Request():
             raise ValueError("Invalid HTTP request line") from exc
 
         return method, path, version
-             
+
     def prepare_headers(self, request):
         """Prepares the given HTTP headers."""
         lines = request.split('\r\n')
@@ -122,6 +122,8 @@ class Request():
         #
         self.routes = routes if routes is not None else {}
         route_path = self.path.split("?", 1)[0] if self.path else None
+        if route_path and route_path != "/":
+            route_path = route_path.rstrip("/") or "/"
         self.hook = self.routes.get((self.method, route_path))
         if self.hook is not None:
             print("[Request] Routing METHOD {} path {}".format(self.method, route_path))
@@ -137,30 +139,21 @@ class Request():
         return
 
     def prepare_body(self, data, files, json=None):
+        """Prepare the request body and update Content-Length."""
         self.prepare_content_length(self.body)
-        self.body = body
-        #
-        # TODO prepare the request authentication
-        #
-	# self.auth = ...
+        self.body = data
         return
-
 
     def prepare_content_length(self, body):
-        self.headers["Content-Length"] = "0"
-        #
-        # TODO prepare the request authentication
-        #
-	# self.auth = ...
+        """Set the Content-Length header for the request body."""
+        self.headers["Content-Length"] = str(len(body or ""))
         return
 
-
     def prepare_auth(self, auth, url=""):
-        #
-        # TODO prepare the request authentication
-        #
-	# self.auth = ...
+        """Attach authentication metadata to the request."""
+        self.auth = auth
         return
 
     def prepare_cookies(self, cookies):
-            self.headers["Cookie"] = cookies
+        """Set the raw Cookie header on the request."""
+        self.headers["Cookie"] = cookies

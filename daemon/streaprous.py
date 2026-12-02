@@ -23,12 +23,11 @@ import functools
 import inspect
 
 class StreapRous:
-    """The fully mutable :class:`StreapRous <StreapRous>` object, which is a lightweight,
-    mutable web application router for deploying RESTful URL endpoints.
+    """Lightweight decorator-based router for RESTful HTTP applications.
 
     The `StreapRous` class provides a decorator-based routing system for building simple
-    RESTful web applications.  The class allows developers to register route handlers 
-    using decorators and launch a TCP-based backend server to serve RESTful requests. 
+    RESTful web applications.  The class allows developers to register route handlers
+    using decorators and launch a TCP-based backend server to serve RESTful requests.
     Each route is mapped to a handler function based on HTTP method and path. It mappings
     supports tracking the combined HTTP methods and path route mappings internally.
 
@@ -102,18 +101,18 @@ class StreapRous:
                return sync_wrapper
         return decorator
 
-    def run(self):
+    def run(self, interface=None):
         """
         Start the backend server and begin handling requests.
 
         This method launches the TCP server using the configured IP and port,
         and dispatches incoming requests to the registered route handlers.
 
+        :param interface (str, optional): Network interface for raw socket mode.
         :raise: Error if IP or port has not been configured.
         """
         if not self.ip or not self.port:
-            print("Rous app need to preapre address"
-                  "by calling app.prepare_address(ip,port)")
+            print("StreapRous app needs prepare_address(ip, port) before run()")
 
-        create_backend(self.ip, self.port, self.routes)
-        
+        create_backend(self.ip, self.port, self.routes, interface=interface)
+

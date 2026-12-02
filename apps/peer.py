@@ -84,6 +84,7 @@ class PeerNode(FrameMixin, ConnectionMixin):
                     LOGGER.warning("Heartbeat failed: %s", error)
 
     async def discover(self) -> List[dict]:
+        """Query the tracker for the list of active peers."""
         result = await self.tracker.post("/tracker/peers", {"peer_id": self.peer_id})
         return result["peers"]
 

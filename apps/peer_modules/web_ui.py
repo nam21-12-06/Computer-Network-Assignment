@@ -35,10 +35,12 @@ class PeerWebUIServer:
         task.add_done_callback(self.tasks.discard)
 
     async def start(self) -> None:
+        """Start the local asyncio HTTP server for the peer Web UI."""
         self.server = await asyncio.start_server(self._accept, self.host, self.port)
         self.port = self.server.sockets[0].getsockname()[1]
 
     async def close(self) -> None:
+        """Stop the local HTTP server and cancel in-flight requests."""
         if self.server is not None:
             self.server.close()
             await self.server.wait_closed()
@@ -80,7 +82,7 @@ class PeerWebUIServer:
         if method == "GET" and path == "/api/state":
             return build_json_response(200, "OK", self.app.status_dict())
 
-        if method == "POST" and path in ("/api/login", "/login"):
+        if method == "POST" and path == "/api/login":
             data = self._parse_json(req.body or "")
             username = str(data.get("username", "")).strip()
             password = str(data.get("password", ""))
@@ -92,17 +94,17 @@ class PeerWebUIServer:
             res = await self.app.login(username, password, mode=mode)
             return build_json_response(200, "OK", res)
 
-        if method == "POST" and path in ("/api/logout", "/logout"):
+        if method == "POST" and path == "/api/logout":
             res = await self.app.logout()
             return build_json_response(200, "OK", res)
 
-        if method == "GET" and path in ("/api/peers", "/get-list"):
+        if method == "GET" and path == "/api/peers":
             peers = await self.app.refresh_peers()
             return build_json_response(200, "OK", {"peers": peers, "count": len(peers)})
 
-        if method == "POST" and path in ("/api/peers/connect", "/connect-peer"):
+        if method == "POST" and path == "/api/peers/connect":
             data = self._parse_json(req.body or "")
-            target = str(data.get("target_peer_id") or data.get("peer_id") or "").strip()
+            target = str(data.get("target_peer_id", "")).strip()
             if not target:
                 return build_json_response(
                     400, "Bad Request", {"error": "Missing target_peer_id."}
@@ -155,7 +157,12 @@ class PeerWebUIServer:
             return build_json_response(
                 200,
                 "OK",
-                {"scope": scope, "target_id": target_id, "messages": messages, "count": len(messages)},
+                {
+                    "scope": scope,
+                    "target_id": target_id,
+                    "messages": messages,
+                    "count": len(messages),
+                },
             )
 
         if method == "POST" and path == "/api/messages/send":
@@ -164,35 +171,15 @@ class PeerWebUIServer:
             target_id = str(data.get("target_id", "broadcast")).strip()
             text = str(data.get("text", "")).strip()
             if not text:
-                return build_json_response(400, "Bad Request", {"error": "Message text is required."})
+                return build_json_response(
+                    400, "Bad Request", {"error": "Message text is required."}
+                )
             if scope == "direct":
                 if not target_id:
                     return build_json_response(400, "Bad Request", {"error": "Missing target_id."})
                 res = await self.app.send_direct(target_id, text)
             else:
                 res = await self.app.send_group(text, channel_id=target_id)
-            return build_json_response(200, "OK", res)
-
-        if method == "POST" and path == "/send-peer":
-            data = self._parse_json(req.body or "")
-            target_id = str(
-                data.get("target_peer_id") or data.get("target_id") or data.get("peer_id") or ""
-            ).strip()
-            text = str(data.get("text") or data.get("content") or "").strip()
-            if not target_id:
-                return build_json_response(400, "Bad Request", {"error": "Missing target_peer_id."})
-            if not text:
-                return build_json_response(400, "Bad Request", {"error": "Message text is required."})
-            res = await self.app.send_direct(target_id, text)
-            return build_json_response(200, "OK", res)
-
-        if method == "POST" and path == "/broadcast-peer":
-            data = self._parse_json(req.body or "")
-            text = str(data.get("text") or data.get("content") or "").strip()
-            channel_id = str(data.get("channel_id") or "broadcast").strip()
-            if not text:
-                return build_json_response(400, "Bad Request", {"error": "Message text is required."})
-            res = await self.app.send_group(text, channel_id=channel_id)
             return build_json_response(200, "OK", res)
 
         if method == "POST" and path == "/api/sync":

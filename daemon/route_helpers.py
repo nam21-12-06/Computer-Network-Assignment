@@ -7,6 +7,8 @@ from http import HTTPStatus
 
 
 class RouteHelpers:
+    """Mixin providing route dispatch and HTTP response serialization."""
+
     @staticmethod
     def _serialize_hook_response(result):
         """Convert a route result into a compact HTTP response.
@@ -23,7 +25,10 @@ class RouteHelpers:
             elif len(result) == 3:
                 payload, status, extra_headers = result
             else:
-                raise ValueError("route handlers must return value, (value, status), or (value, status, headers)")
+                raise ValueError(
+                    "route handlers must return value, (value, status), "
+                    "or (value, status, headers)"
+                )
 
         if isinstance(payload, (dict, list)):
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")

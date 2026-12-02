@@ -10,18 +10,20 @@
 # while attending the course
 #
 
+"""Case-insensitive dictionary utility for HTTP headers and metadata."""
+
 from collections.abc import MutableMapping
 
+
 class CaseInsensitiveDict(MutableMapping):
-    """The :class:`CaseInsensitiveDict<MutableMapping>` object, which 
-    contains a custom behavior of MutuableMapping.
+    """Case-insensitive mapping backed by lowercased keys.
 
     Usage::
 
       >>> import tools
       >>> word = CaseInsensitiveDict(status_code='404', msg="Not found")
       >>> code = word['status_code']
-      >>> code 
+      >>> code
       404
 
       >>> msg = word['msg']

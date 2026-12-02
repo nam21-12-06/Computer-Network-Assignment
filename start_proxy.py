@@ -79,10 +79,10 @@ def parse_virtual_hosts(config_file):
             dist_policy_map = policy_match.group(1)
         else: #default policy is round_robin
             dist_policy_map = 'round-robin'
-            
+
         #
         # @bksysnet: Build the mapping and policy
-        # TODO: this policy varies among scenarios 
+        # TODO: this policy varies among scenarios
         #       the default policy is provided with one proxy_pass
         #       In the multi alternatives of proxy_pass then
         #       the policy is applied to identify the highes matching
@@ -116,7 +116,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog='Proxy', description='', epilog='Proxy daemon')
     parser.add_argument('--server-ip', default='0.0.0.0')
     parser.add_argument('--server-port', type=int, default=PROXY_PORT)
- 
+
     args = parser.parse_args()
     ip = args.server_ip
     port = args.server_port

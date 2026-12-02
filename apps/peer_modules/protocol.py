@@ -17,6 +17,7 @@ async def _close_writer(writer):
 
 
 class FrameMixin:
+    """Mixin implementing newline-delimited JSON frame I/O over asyncio streams."""
     @staticmethod
     async def _read_frame(reader: asyncio.StreamReader) -> dict:
         # TCP is a byte stream: newline marks frame boundaries regardless of recv() chunks.

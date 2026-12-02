@@ -1,7 +1,7 @@
 """Requirement 5 — Concurrency (Multi-threaded HTTP, Simultaneous P2P & TCP State Locks).
 
 Verifies:
-- Concurrent multi-thread HTTP requests to SampleApp (login, submit-info, channel messages)
+- Concurrent multi-thread HTTP requests to TrackerApp (login, peer registration, channel creation)
   with zero data corruption across shared locks
 - Simultaneous dual-side P2P connect (Alice <-> Bob dialing each other at the exact same time)
 - Thread-safe TcpControlState locking across concurrent workers
@@ -15,9 +15,9 @@ import json
 import threading
 import unittest
 
-from tests.core_suite.helpers import dispatch_http_sampleapp  # noqa: E402
+from tests.core_suite.helpers import dispatch_http_tracker  # noqa: E402
 
-from apps import auth, authentication, channels, tracker
+from apps import auth, authentication, tracker_app
 from apps.peer import PeerNode
 from apps.tracker import TrackerService
 from modules.transport_control.tcp_state import create_tcp_state, drop_tcp_state
@@ -27,29 +27,30 @@ class TestReq5Concurrency(unittest.TestCase):
     """Tests for concurrent client handling, simultaneous P2P dial, and lock safety."""
 
     def setUp(self):
+        self._prev_req = tracker_app.REQUIRE_AUTH
+        self._prev_svc = tracker_app.tracker
+        tracker_app.REQUIRE_AUTH = True
+        tracker_app.tracker = TrackerService()
         with auth._AUTH_LOCK:
             auth._ACTIVE_SESSIONS.clear()
         with authentication._lock:
             authentication._sessions.clear()
-        with tracker._TRACKER_LOCK:
-            tracker._PEER_REGISTRY.clear()
-        with channels._CHANNEL_LOCK:
-            channels._CHANNELS.clear()
-            channels._CHANNELS["general"] = {
-                "name": "general", "creator": "system", "members": set()
-            }
-            channels._CHANNEL_MESSAGES.clear()
-            channels._CHANNEL_MESSAGES["general"] = []
+
+    def tearDown(self):
+        tracker_app.REQUIRE_AUTH = self._prev_req
+        tracker_app.tracker = self._prev_svc
 
     def test_5a_concurrent_multithreaded_http_and_tcp_locks(self):
-        """10 concurrent client threads log in, register peers, post messages & contend on TCP lock."""
+        """10 concurrent client threads log in, register peers, create channels & contend on TCP lock."""
         errors = []
         num_clients = 10
 
         def client_worker(idx):
             try:
-                creds = json.dumps({"username": "u{}".format(idx), "password": "pw"})
-                code, hdrs, _ = dispatch_http_sampleapp(
+                user = "u{}".format(idx)
+                peer_id = "peer-{}".format(idx)
+                creds = json.dumps({"username": user, "password": "pw"})
+                code, hdrs, _ = dispatch_http_tracker(
                     "POST /login HTTP/1.1\r\nHost: localhost\r\n\r\n{}".format(creds)
                 )
                 if code != 200:
@@ -57,24 +58,29 @@ class TestReq5Concurrency(unittest.TestCase):
                     return
                 cookie = hdrs["set-cookie"].split(";", 1)[0]
 
-                peer_body = json.dumps({"ip": "10.0.0.{}".format(idx + 1), "port": 9100 + idx})
-                code, _, _ = dispatch_http_sampleapp(
-                    "POST /submit-info HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                        cookie, peer_body
+                reg_body = json.dumps({
+                    "peer_id": peer_id,
+                    "user_id": user,
+                    "listen_port": 9100 + idx,
+                    "advertised_ip": "10.0.0.{}".format(idx + 1),
+                })
+                code, _, _ = dispatch_http_tracker(
+                    "POST /tracker/register HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                        cookie, reg_body
                     )
                 )
-                if code != 200:
-                    errors.append(("submit", idx, code))
+                if code != 201:
+                    errors.append(("register", idx, code))
                     return
 
-                msg_body = json.dumps({"channel_name": "general", "content": "msg-{}".format(idx)})
-                code, _, _ = dispatch_http_sampleapp(
-                    "POST /channels/send HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                        cookie, msg_body
+                ch_body = json.dumps({"peer_id": peer_id, "name": "room-{}".format(idx)})
+                code, _, _ = dispatch_http_tracker(
+                    "POST /channels/create HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                        cookie, ch_body
                     )
                 )
-                if code != 200:
-                    errors.append(("send", idx, code))
+                if code != 201:
+                    errors.append(("channel", idx, code))
             except Exception as exc:
                 errors.append(("exc", idx, str(exc)))
 
@@ -85,8 +91,8 @@ class TestReq5Concurrency(unittest.TestCase):
             th.join()
 
         self.assertEqual(errors, [])
-        self.assertEqual(len(tracker.get_online_peers()), num_clients)
-        self.assertEqual(len(channels.channel_get_messages("general")), num_clients)
+        self.assertEqual(len(tracker_app.tracker.list_active_peers()), num_clients)
+        self.assertEqual(len(tracker_app.tracker.list_all_channels()), num_clients)
 
         # Verify TcpControlState lock serialization across concurrent threads
         key = ("127.0.0.1", 49999)

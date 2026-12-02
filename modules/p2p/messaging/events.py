@@ -17,6 +17,8 @@ class EventCursorExpired(RuntimeError):
 
 
 class EventBus(object):
+    """Thread-safe ring buffer publishing incremental chat events."""
+
     def __init__(self, capacity=512):
         if type(capacity) is not int or capacity < 1:
             raise ValueError("capacity must be a positive integer")

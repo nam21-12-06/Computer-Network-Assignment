@@ -6,6 +6,8 @@ from .models import Channel, Peer, TrackerError
 
 
 class PeerRegistryMixin:
+    """Mixin implementing peer registration, heartbeats, and TTL expiration."""
+
     @staticmethod
     def _required_text(value: object, field_name: str) -> str:
         if not isinstance(value, str) or not value.strip():
@@ -139,7 +141,12 @@ class PeerRegistryMixin:
             peer.last_seen = self._now(now)
             return peer.as_dict()
 
-    def connect_peer(self, requester_peer_id: object, target_peer_id: object, now: Optional[float] = None) -> dict:
+    def connect_peer(
+        self,
+        requester_peer_id: object,
+        target_peer_id: object,
+        now: Optional[float] = None,
+    ) -> dict:
         """Return an active target's endpoint for direct P2P connection setup."""
         with self._lock:
             self._cleanup_locked(self._now(now))

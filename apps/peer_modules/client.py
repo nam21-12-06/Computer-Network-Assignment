@@ -60,12 +60,14 @@ class TrackerClient:
             raise TrackerClientError(str(error)) from error
 
     async def post(self, path: str, payload: dict, extra_headers: Optional[dict] = None) -> dict:
+        """Send an asynchronous HTTP POST request to the tracker."""
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(
             None, partial(self._post, path, payload, extra_headers)
         )
 
     async def login(self, username: str, password: str, mode: str = "json") -> dict:
+        """Authenticate against the tracker using JSON or HTTP Basic Auth."""
         if mode == "basic":
             raw = "{}:{}".format(username, password).encode("utf-8")
             token = base64.b64encode(raw).decode("ascii")
@@ -75,6 +77,7 @@ class TrackerClient:
         return await self.post("/login", {"username": username, "password": password})
 
     async def logout(self) -> dict:
+        """Revoke the active tracker session and clear the stored cookie."""
         try:
             return await self.post("/logout", {})
         finally:

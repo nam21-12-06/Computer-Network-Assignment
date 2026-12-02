@@ -18,7 +18,7 @@ import unittest
 
 from tests.core_suite.helpers import (  # noqa: E402
     ROOT_DIR,
-    dispatch_http_sampleapp,
+    dispatch_http_tracker,
     http_request,
 )
 
@@ -52,11 +52,18 @@ class TestReq2NonBlockingAsync(unittest.TestCase):
         tracker_app.tracker = self._prev_svc
 
     def test_2a_nonblocking_coroutine_daemons_and_async_route(self):
-        """Async HTTP route (PUT /hello) & non-blocking asyncio PeerWebUIServer event polling."""
-        # 1. Coroutine route handler (async def hello) executes cleanly through HttpAdapter
-        code, _, body = dispatch_http_sampleapp("PUT /hello HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        """Async HTTP route (PUT /async-ping) & non-blocking asyncio PeerWebUIServer event polling."""
+        # 1. Coroutine route handler (async def) executes cleanly through HttpAdapter
+        async def async_ping(headers, body):
+            await asyncio.sleep(0)
+            return {"status": "ok", "mode": "coroutine"}, 200
+
+        code, _, body = dispatch_http_tracker(
+            "PUT /async-ping HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            routes={("PUT", "/async-ping"): async_ping},
+        )
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body)["name"], "Alice")
+        self.assertEqual(json.loads(body)["mode"], "coroutine")
 
         # 2. Non-blocking multi-daemon communication + async browser UI cursor polling
         async def scenario():

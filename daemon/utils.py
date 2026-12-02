@@ -10,13 +10,15 @@
 # while attending the course
 #
 
+"""URL parsing and credential extraction helpers for daemon modules."""
+
 from urllib.parse import urlparse, unquote
 
-def get_auth_from_url(url):
-    """Given a url with authentication components, extract them into a tuple of
-    username,password.
 
-    :rtype: (str,str)
+def get_auth_from_url(url):
+    """Extract (username, password) credentials from a URL.
+
+    :rtype: (str, str)
     """
     parsed = urlparse(url)
 

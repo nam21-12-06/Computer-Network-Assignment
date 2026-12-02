@@ -109,9 +109,36 @@ class TestReq3ClientServerProcesses(unittest.TestCase):
                 self.assertIn(b"HTTP/1.1 201 Created", client_conn.sent)
                 self.assertIn(b"192.168.56.88", client_conn.sent)
 
+                # Round-robin load balancing alternates evenly across multiple backends
+                rr_routes = {
+                    "app2.local": (["192.168.56.210:9002", "192.168.56.220:9002"], "round-robin")
+                }
+                rr_targets = [
+                    proxy_mod.resolve_routing_policy("app2.local", rr_routes)
+                    for _ in range(4)
+                ]
+                self.assertEqual(
+                    rr_targets,
+                    [
+                        ("192.168.56.210", "9002"),
+                        ("192.168.56.220", "9002"),
+                        ("192.168.56.210", "9002"),
+                        ("192.168.56.220", "9002"),
+                    ],
+                )
+
+                # Missing Host header returns 404 Not Found without crashing
+                no_host_conn = FakeTcpConn("GET / HTTP/1.1\r\n\r\n")
+                await loop.run_in_executor(
+                    None,
+                    proxy_mod.handle_client,
+                    "127.0.0.1", 8080, no_host_conn, ("127.0.0.1", 54323), routes,
+                )
+                self.assertIn(b"HTTP/1.1 404 Not Found", no_host_conn.sent)
+
                 # Unreachable backend through proxy returns 404 Not Found cleanly
                 dead_routes = {"dead.local": (["127.0.0.1:1"], "round-robin")}
-                dead_conn = FakeTcpConn("GET /get-list/ HTTP/1.1\r\nHost: dead.local\r\n\r\n")
+                dead_conn = FakeTcpConn("GET /tracker/peers HTTP/1.1\r\nHost: dead.local\r\n\r\n")
                 await loop.run_in_executor(
                     None,
                     proxy_mod.handle_client,

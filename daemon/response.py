@@ -14,9 +14,9 @@
 daemon.response
 ~~~~~~~~~~~~~~~~~
 
-This module provides a :class: `Response <Response>` object to manage and persist 
+This module provides a :class: `Response <Response>` object to manage and persist
 response settings (cookies, auth, proxies), and to construct HTTP responses
-based on incoming requests. 
+based on incoming requests.
 
 The current version supports MIME type detection, content loading and header formatting
 """
@@ -28,15 +28,14 @@ from .dictionary import CaseInsensitiveDict
 # Get the base directory of the project
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/"
 
-class Response():   
-    """The :class:`Response <Response>` object, which contains a
-    server's response to an HTTP request.
+class Response():
+    """Represent a server's HTTP response to a client request.
 
     Instances are generated from a :class:`Request <Request>` object, and
     should not be instantiated manually; doing so may produce undesirable
     effects.
 
-    :class:`Response <Response>` object encapsulates headers, content, 
+    :class:`Response <Response>` object encapsulates headers, content,
     status code, cookies, and metadata related to the request-response cycle.
     It is used to construct and serve HTTP responses in a custom web server.
 
@@ -137,17 +136,13 @@ class Response():
 
 
     def prepare_content_type(self, mime_type='text/html'):
-        """
-        Prepares the Content-Type header and determines the base directory
-        for serving the file based on its MIME type.
+        """Prepare the Content-Type header and resolve the resource base directory.
 
         :params mime_type (str): MIME type of the requested resource.
-
         :rtype str: Base directory path for locating the resource.
-
         :raises ValueError: If the MIME type is unsupported.
         """
-        
+
         base_dir = ""
 
         # Validate header attr existence
@@ -173,18 +168,22 @@ class Response():
             self.headers['Content-Type']='application/{}'.format(sub_type)
         #
         #  TODO: process other mime_type
-        #        application/xml       
+        #        application/xml
         #        application/zip
         #        ...
         #        text/csv
         #        text/xml
         #        ...
-        #        video/mp4 
+        #        video/mp4
         #        video/mpeg
         #        ...
         #
         else:
-            raise ValueError("Invalid MEME type: main_type={} sub_type={}".format(main_type,sub_type))
+            raise ValueError(
+                "Invalid MIME type: main_type={} sub_type={}".format(
+                    main_type, sub_type
+                )
+            )
 
         return base_dir
 
@@ -216,20 +215,17 @@ class Response():
 
 
     def build_response_header(self, request):
-        """
-        Constructs the HTTP response headers based on the class:`Request <Request>
-        and internal attributes.
+        """Construct HTTP response headers from the incoming request and state.
 
         :params request (class:`Request <Request>`): incoming request object.
-
         :rtypes bytes: encoded HTTP response header.
         """
         # Ensure _content is set
         if not hasattr(self, '_content') or self._content is None:
             self._content = b""
-        
+
         content_length = len(self._content)
-        
+
         # Build response headers (not request headers!)
         headers = {
             "Cache-Control": "no-cache",
@@ -239,7 +235,7 @@ class Response():
             "Connection": "close",
             "Server": "Streaprous/1.0",
         }
-        
+
         # Build HTTP response header string
         headers.update(self.headers)
         if 'Set-Cookie' in headers or 'WWW-Authenticate' in headers:
@@ -252,7 +248,7 @@ class Response():
         for key, value in headers.items():
             header_lines.append("{}: {}".format(key, value))
         header_str = status_line + "\r\n".join(header_lines) + "\r\n\r\n"
-        
+
         return header_str.encode('utf-8')
 
 
@@ -319,13 +315,13 @@ class Response():
 
         # Build content
         content_length, content = self.build_content(path, base_dir)
-        
+
         if content_length < 0:
             return self.build_notfound()
-        
+
         self._content = content
-        
+
         # Build response header
         header_bytes = self.build_response_header(request)
-        
+
         return header_bytes + content

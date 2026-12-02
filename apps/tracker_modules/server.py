@@ -9,6 +9,8 @@ MAX_BODY = 1024 * 1024
 
 
 class TrackerServer:
+    """Asynchronous TCP HTTP server dispatching requests to StreapRous routes."""
+
     def __init__(self, app, tracker, host, port):
         self.app, self.tracker = app, tracker
         self.host, self.port = host, port
@@ -21,6 +23,7 @@ class TrackerServer:
         task.add_done_callback(self.tasks.discard)
 
     async def start(self):
+        """Start listening for HTTP connections and launch peer TTL cleanup."""
         self.server = await asyncio.start_server(self._accept, self.host, self.port)
         self.port = self.server.sockets[0].getsockname()[1]
         self._cleaner = asyncio.ensure_future(self._cleanup())
@@ -50,7 +53,9 @@ class TrackerServer:
                 response = adapter._serialize_hook_response(({"error": "route not found"}, 404))
         except (ValueError, UnicodeError, asyncio.IncompleteReadError,
                 asyncio.LimitOverrunError, asyncio.TimeoutError):
-            response = adapter._serialize_hook_response(({"error": "invalid or incomplete request"}, 400))
+            response = adapter._serialize_hook_response(
+                ({"error": "invalid or incomplete request"}, 400)
+            )
         except Exception:
             response = adapter._serialize_hook_response(({"error": "internal error"}, 500))
         try:
@@ -66,6 +71,7 @@ class TrackerServer:
                     await wait_closed()
 
     async def close(self):
+        """Shut down the HTTP listener and cancel all active tasks."""
         self.server.close()
         await self.server.wait_closed()
         self._cleaner.cancel()
@@ -75,6 +81,7 @@ class TrackerServer:
 
 
 async def serve(app, tracker, host, port):
+    """Run the TrackerServer until cancelled."""
     server = TrackerServer(app, tracker, host, port)
     await server.start()
     print("TRACKER_READY {} {}".format(host, server.port), flush=True)

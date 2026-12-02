@@ -1,16 +1,20 @@
+"""HTTP Basic Authentication (RFC 7235) and expiring session token store."""
+
 import base64
 import binascii
 import secrets
 import threading
 import time
 
-# demonstate accout
+# Demonstration account registry
 USERS = {"user1": "password"}
 SESSION_LIFETIME = 3600
 _sessions = {}
 _lock = threading.Lock()
 
+
 def authenticate(header):
+    """Verify an HTTP Basic Authorization header and return the username."""
     try:
         scheme, encoded = header.split(None, 1)
         if scheme.lower() != "basic":
@@ -25,7 +29,9 @@ def authenticate(header):
         return username
     return None
 
+
 def create_session(username):
+    """Create and store a time-limited session token for the user."""
     token = secrets.token_urlsafe(32)
     with _lock:
         now = time.monotonic()
@@ -35,7 +41,9 @@ def create_session(username):
         _sessions[token] = (username, now + SESSION_LIFETIME)
     return token
 
+
 def session_user(token):
+    """Return the authenticated username for an active token, or None."""
     with _lock:
         session = _sessions.get(token)
         if session is None:
@@ -46,6 +54,8 @@ def session_user(token):
             return None
         return username
 
+
 def delete_session(token):
+    """Revoke an active session token if present."""
     with _lock:
         _sessions.pop(token, None)

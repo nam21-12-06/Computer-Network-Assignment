@@ -1,14 +1,12 @@
-"""Requirement 4 — Protocol design & all 7 required REST APIs (+ Channels & Offline Sync).
+"""Requirement 4 — Protocol design & unified Tracker + Peer REST APIs (+ Channels & Offline Sync).
 
-Explicitly verifies every API named in the task requirements:
-  1. POST /login          (JSON + HTTP Basic Auth + Set-Cookie + Cache-Control: no-store)
-  2. POST /submit-info    (register online peer)
-  3. POST /add-list       (single & batch peer registration)
-  4. GET  /get-list       (discover online peers)
-  5. POST /connect-peer   (real TCP connection to a live peer listener)
-  6. POST /send-peer      (real TCP direct message delivery to one peer)
-  7. POST /broadcast-peer (real TCP broadcast to multiple peers)
-Plus: Channel lifecycle (/channels/*), Hybrid direct P2P messaging, Offline Sync, and /logout.
+Verifies:
+  1. Tracker API: /login (JSON + HTTP Basic Auth), /logout, /tracker/register,
+     /tracker/heartbeat, /tracker/peers, /tracker/connect-peer, /tracker/disconnect,
+     /channels/create, /channels/join, /channels/list, /channels/members
+  2. Peer Local UI API: /chat, /api/login, /api/peers, /api/peers/connect,
+     /api/messages/send (direct & broadcast/group), /api/events
+  3. Direct P2P messaging, channel multicast, and offline history synchronization.
 
 Run:
     python3 -m unittest tests/core_suite/test_req4_protocol_apis.py -v
@@ -17,13 +15,11 @@ Run:
 import asyncio
 import base64
 import json
-import socket
-import threading
 import unittest
 
-from tests.core_suite.helpers import dispatch_http_sampleapp, http_request  # noqa: E402
+from tests.core_suite.helpers import dispatch_http_tracker, http_request  # noqa: E402
 
-from apps import auth, authentication, channels, p2p, tracker, tracker_app
+from apps import auth, authentication, tracker_app
 from apps.peer_modules.client import TrackerClient, TrackerClientError
 from apps.peer_modules.messaging_bridge import HybridPeerApp
 from apps.peer_modules.web_ui import PeerWebUIServer
@@ -31,62 +27,8 @@ from apps.tracker import TrackerService
 from apps.tracker_modules.server import TrackerServer
 
 
-class MiniTcpPeerListener:
-    """Tiny real TCP server acting as a target peer for /connect-peer, /send-peer, /broadcast-peer."""
-
-    def __init__(self):
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(("127.0.0.1", 0))
-        self.sock.listen(5)
-        self.sock.settimeout(0.2)
-        self.port = self.sock.getsockname()[1]
-        self.received = []
-        self._cond = threading.Condition()
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._serve, daemon=True)
-        self._thread.start()
-
-    def _serve(self):
-        while not self._stop.is_set():
-            try:
-                conn, _ = self.sock.accept()
-            except socket.timeout:
-                continue
-            except OSError:
-                break
-            with conn:
-                conn.settimeout(1.0)
-                chunks = []
-                while True:
-                    try:
-                        data = conn.recv(4096)
-                    except OSError:
-                        break
-                    if not data:
-                        break
-                    chunks.append(data)
-                if chunks:
-                    msg = b"".join(chunks).decode("utf-8")
-                    with self._cond:
-                        self.received.append(msg)
-                        self._cond.notify_all()
-
-    def wait_for(self, expected, timeout=2.0):
-        with self._cond:
-            return self._cond.wait_for(lambda: expected in self.received, timeout=timeout)
-
-    def close(self):
-        self._stop.set()
-        try:
-            self.sock.close()
-        except OSError:
-            pass
-        self._thread.join(timeout=1.0)
-
-
 class TestReq4ProtocolApis(unittest.TestCase):
-    """Tests covering all 7 required REST APIs and full Hybrid P2P protocol workflows."""
+    """Tests covering unified Tracker REST APIs, Peer Local UI APIs, and Hybrid P2P workflows."""
 
     def setUp(self):
         self._prev_req = tracker_app.REQUIRE_AUTH
@@ -97,119 +39,109 @@ class TestReq4ProtocolApis(unittest.TestCase):
             auth._ACTIVE_SESSIONS.clear()
         with authentication._lock:
             authentication._sessions.clear()
-        with tracker._TRACKER_LOCK:
-            tracker._PEER_REGISTRY.clear()
-        with p2p._P2P_LOCK:
-            p2p._CONNECTED_PEERS.clear()
-        with channels._CHANNEL_LOCK:
-            channels._CHANNELS.clear()
-            channels._CHANNELS["general"] = {
-                "name": "general", "creator": "system", "members": set()
-            }
-            channels._CHANNEL_MESSAGES.clear()
-            channels._CHANNEL_MESSAGES["general"] = []
 
     def tearDown(self):
         tracker_app.REQUIRE_AUTH = self._prev_req
         tracker_app.tracker = self._prev_svc
 
-    def test_4a_all_seven_required_apis_and_channels(self):
-        """Verify /login, /submit-info, /add-list, /get-list, /connect-peer, /send-peer, /broadcast-peer."""
-        peer1 = MiniTcpPeerListener()
-        peer2 = MiniTcpPeerListener()
-        try:
-            # 1. POST /login (HTTP Basic Auth -> 200 + Set-Cookie + Cache-Control: no-store)
-            basic = base64.b64encode(b"user1:password").decode("ascii")
-            code, hdrs, _ = dispatch_http_sampleapp(
-                "POST /login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic {}\r\n\r\n".format(basic)
-            )
-            self.assertEqual(code, 200)
-            self.assertIn("session_id=", hdrs.get("set-cookie", ""))
-            self.assertEqual(hdrs.get("cache-control"), "no-store")
-            cookie = hdrs["set-cookie"].split(";", 1)[0]
+    def test_4a_tracker_rest_api_and_channel_lifecycle(self):
+        """Verify Tracker REST endpoints through HttpAdapter: auth, peer lifecycle & channels."""
+        # 1. POST /login via HTTP Basic Auth -> 200 + Set-Cookie
+        basic = base64.b64encode(b"user1:password").decode("ascii")
+        code, hdrs, _ = dispatch_http_tracker(
+            "POST /login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic {}\r\n\r\n".format(basic)
+        )
+        self.assertEqual(code, 200)
+        self.assertIn("session_id=", hdrs.get("set-cookie", ""))
+        cookie_a = hdrs["set-cookie"].split(";", 1)[0]
 
-            # 2. POST /submit-info
-            code, _, body = dispatch_http_sampleapp(
-                "POST /submit-info HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                    cookie, json.dumps({"ip": "127.0.0.1", "port": peer1.port})
-                )
-            )
-            self.assertEqual(code, 200)
-            self.assertEqual(json.loads(body)["peer"]["port"], peer1.port)
+        # 2. POST /login via JSON credentials -> 200 + Set-Cookie
+        code, hdrs_b, _ = dispatch_http_tracker(
+            'POST /login HTTP/1.1\r\nHost: localhost\r\n\r\n{"username":"bob","password":"123"}'
+        )
+        self.assertEqual(code, 200)
+        self.assertIn("session_id=", hdrs_b.get("set-cookie", ""))
+        cookie_b = hdrs_b["set-cookie"].split(";", 1)[0]
 
-            # 3. POST /add-list (batch registration)
-            code, _, body = dispatch_http_sampleapp(
-                "POST /add-list HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                    cookie,
-                    json.dumps({"peers": [{"ip": "127.0.0.1", "port": peer2.port, "username": "bob"}]}),
-                )
+        # 3. POST /tracker/register (both peers) -> 201 Created
+        code, _, body = dispatch_http_tracker(
+            "POST /tracker/register HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie_a,
+                json.dumps({"peer_id": "peer-a", "user_id": "user1", "listen_port": 9001, "advertised_ip": "127.0.0.1"}),
             )
-            self.assertEqual(code, 200)
-            self.assertEqual(json.loads(body)["count"], 2)
+        )
+        self.assertEqual(code, 201)
+        self.assertEqual(json.loads(body)["peer"]["listen_port"], 9001)
 
-            # 4. GET /get-list
-            code, _, body = dispatch_http_sampleapp(
-                "GET /get-list HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n".format(cookie)
+        code, _, _ = dispatch_http_tracker(
+            "POST /tracker/register HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie_b,
+                json.dumps({"peer_id": "peer-b", "user_id": "bob", "listen_port": 9002, "advertised_ip": "127.0.0.1"}),
             )
-            self.assertEqual(code, 200)
-            ports = sorted(item["port"] for item in json.loads(body)["peers"])
-            self.assertEqual(ports, sorted([peer1.port, peer2.port]))
+        )
+        self.assertEqual(code, 201)
 
-            # 5. POST /connect-peer (real TCP reachability check & peer tracking)
-            for p in (peer1.port, peer2.port):
-                code, _, _ = dispatch_http_sampleapp(
-                    "POST /connect-peer HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                        cookie, json.dumps({"ip": "127.0.0.1", "port": p})
-                    )
-                )
-                self.assertEqual(code, 200)
+        # 4. POST /tracker/heartbeat & POST /tracker/peers
+        code, _, _ = dispatch_http_tracker(
+            "POST /tracker/heartbeat HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie_a, json.dumps({"peer_id": "peer-a"})
+            )
+        )
+        self.assertEqual(code, 200)
 
-            # 6. POST /send-peer (real direct TCP delivery to peer1)
-            code, _, _ = dispatch_http_sampleapp(
-                "POST /send-peer HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                    cookie,
-                    json.dumps({"dest_ip": "127.0.0.1", "dest_port": peer1.port, "content": "hello-peer1"}),
-                )
+        code, _, body = dispatch_http_tracker(
+            "POST /tracker/peers HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie_a, json.dumps({"peer_id": "peer-a"})
             )
-            self.assertEqual(code, 200)
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual([p["peer_id"] for p in json.loads(body)["peers"]], ["peer-b"])
 
-            # 7. POST /broadcast-peer (real TCP delivery to both connected peers)
-            code, _, body = dispatch_http_sampleapp(
-                "POST /broadcast-peer HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                    cookie, json.dumps({"content": "hello-everyone"})
-                )
+        # 5. POST /tracker/connect-peer (resolve target peer endpoint)
+        code, _, body = dispatch_http_tracker(
+            "POST /tracker/connect-peer HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie_a, json.dumps({"peer_id": "peer-a", "target_peer_id": "peer-b"})
             )
-            self.assertEqual(code, 200)
-            self.assertEqual(len(json.loads(body)["delivered"]), 2)
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)["target"]["listen_port"], 9002)
 
-            # Confirm actual bytes arrived on both TCP peer listeners
-            self.assertTrue(peer1.wait_for("hello-peer1"))
-            self.assertTrue(peer1.wait_for("hello-everyone"))
-            self.assertTrue(peer2.wait_for("hello-everyone"))
+        # 6. Channel directory: create (201), join (200), list (200), members (200)
+        code, _, body = dispatch_http_tracker(
+            "POST /channels/create HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie_a, json.dumps({"peer_id": "peer-a", "name": "dev"})
+            )
+        )
+        self.assertEqual(code, 201)
+        channel_id = json.loads(body)["channel"]["channel_id"]
 
-            # Bonus: Channels create (201), send (200), fetch via header (200) & logout (200)
-            code, _, _ = dispatch_http_sampleapp(
-                "POST /channels/create HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                    cookie, json.dumps({"channel_name": "dev"})
-                )
+        code, _, _ = dispatch_http_tracker(
+            "POST /channels/join HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie_b, json.dumps({"peer_id": "peer-b", "channel_id": channel_id})
             )
-            self.assertEqual(code, 201)
-            code, _, _ = dispatch_http_sampleapp(
-                "POST /channels/send HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                    cookie, json.dumps({"channel_name": "dev", "content": "immutable-msg"})
-                )
+        )
+        self.assertEqual(code, 200)
+
+        code, _, body = dispatch_http_tracker(
+            "POST /channels/members HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie_a, json.dumps({"channel_id": channel_id})
             )
-            self.assertEqual(code, 200)
-            code, _, body = dispatch_http_sampleapp(
-                "GET /channels/messages HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\nX-Channel-Name: dev\r\n\r\n".format(
-                    cookie
-                )
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(sorted(m["peer_id"] for m in json.loads(body)["members"]), ["peer-a", "peer-b"])
+
+        # 7. Disconnect & logout revoke peer and session
+        code, _, _ = dispatch_http_tracker(
+            "POST /tracker/disconnect HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie_a, json.dumps({"peer_id": "peer-a"})
             )
-            self.assertEqual(code, 200)
-            self.assertEqual(json.loads(body)["messages"][0]["content"], "immutable-msg")
-        finally:
-            peer1.close()
-            peer2.close()
+        )
+        self.assertEqual(code, 200)
+
+        code, _, _ = dispatch_http_tracker(
+            "POST /logout HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n".format(cookie_a)
+        )
+        self.assertEqual(code, 200)
 
     def test_4b_hybrid_p2p_protocol_channel_and_offline_sync(self):
         """Hybrid protocol workflow: JSON/Basic Auth, direct P2P, channel multicast, offline sync & logout."""
@@ -270,8 +202,8 @@ class TestReq4ProtocolApis(unittest.TestCase):
             loop.close()
             asyncio.set_event_loop(None)
 
-    def test_4c_hybrid_tracker_and_peer_all_seven_canonical_urls(self):
-        """Verify all 7 canonical spec URLs (/login/, /submit-info/, /add-list/, /get-list/, /connect-peer/, /send-peer/, /broadcast-peer/) on Hybrid Tracker + Peer."""
+    def test_4c_hybrid_tracker_and_peer_unified_api_convention(self):
+        """Verify unified Tracker (/login, /tracker/*) and Peer UI (/api/*) APIs with trailing-slash normalization."""
         async def wait_msg(app_inst, scope, target, text):
             deadline = asyncio.get_event_loop().time() + 3.0
             while asyncio.get_event_loop().time() < deadline:
@@ -292,7 +224,7 @@ class TestReq4ProtocolApis(unittest.TestCase):
             ui_url = "http://127.0.0.1:{}".format(alice_ui.port)
             loop = asyncio.get_event_loop()
             try:
-                # 1. Tracker /login/, /submit-info/, /add-list/, /get-list/
+                # 1. Tracker unified /login & /tracker/* routes (including trailing-slash normalization)
                 st, hdrs, _ = await loop.run_in_executor(
                     None, http_request, tracker_url + "/login/", "POST", {"username": "alice", "password": "123"}
                 )
@@ -302,68 +234,57 @@ class TestReq4ProtocolApis(unittest.TestCase):
                 st, _, _ = await loop.run_in_executor(
                     None,
                     http_request,
-                    tracker_url + "/submit-info/",
+                    tracker_url + "/tracker/register/",
                     "POST",
-                    {"peer_id": "sub-1", "user_id": "alice", "port": 9401},
+                    {"peer_id": "sub-1", "user_id": "alice", "listen_port": 9401},
                     {"Cookie": cookie},
                 )
                 self.assertEqual(st, 201)
 
-                st, _, add_raw = await loop.run_in_executor(
-                    None,
-                    http_request,
-                    tracker_url + "/add-list/",
-                    "POST",
-                    {"peers": [{"peer_id": "sub-2", "user_id": "alice", "port": 9402}]},
-                    {"Cookie": cookie},
-                )
-                self.assertEqual(st, 200)
-                self.assertEqual(json.loads(add_raw)["count"], 2)
-
                 st, _, list_raw = await loop.run_in_executor(
-                    None, http_request, tracker_url + "/get-list/", "GET", None, {"Cookie": cookie}
+                    None, http_request, tracker_url + "/tracker/peers", "POST", {}, {"Cookie": cookie}
                 )
                 self.assertEqual(st, 200)
-                self.assertEqual(len(json.loads(list_raw)["peers"]), 2)
+                self.assertEqual(len(json.loads(list_raw)["peers"]), 1)
 
-                # 2. Peer /login/, /get-list/, /connect-peer/, /send-peer/, /broadcast-peer/
+                # 2. Peer UI unified /api/* routes
                 await bob.login("bob", "123", mode="json")
 
                 st, _, _ = await loop.run_in_executor(
-                    None, http_request, ui_url + "/login/", "POST", {"username": "alice", "password": "123"}
+                    None, http_request, ui_url + "/api/login/", "POST", {"username": "alice", "password": "123"}
                 )
                 self.assertEqual(st, 200)
 
                 st, _, peer_list = await loop.run_in_executor(
-                    None, http_request, ui_url + "/get-list/", "GET"
+                    None, http_request, ui_url + "/api/peers", "GET"
                 )
                 self.assertEqual(st, 200)
                 self.assertIn("peer-b", [p["peer_id"] for p in json.loads(peer_list)["peers"]])
 
                 st, _, _ = await loop.run_in_executor(
-                    None, http_request, ui_url + "/connect-peer/", "POST", {"target_peer_id": "peer-b"}
+                    None, http_request, ui_url + "/api/peers/connect", "POST", {"target_peer_id": "peer-b"}
                 )
                 self.assertEqual(st, 200)
 
                 st, _, _ = await loop.run_in_executor(
                     None,
                     http_request,
-                    ui_url + "/send-peer/",
+                    ui_url + "/api/messages/send",
                     "POST",
-                    {"target_peer_id": "peer-b", "content": "via-canonical-send-peer"},
+                    {"scope": "direct", "target_id": "peer-b", "text": "via-unified-direct"},
                 )
                 self.assertEqual(st, 200)
-                await wait_msg(bob, "direct", "peer-a", "via-canonical-send-peer")
+                await wait_msg(bob, "direct", "peer-a", "via-unified-direct")
 
                 st, _, _ = await loop.run_in_executor(
                     None,
                     http_request,
-                    ui_url + "/broadcast-peer/",
+                    ui_url + "/api/messages/send",
                     "POST",
-                    {"content": "via-canonical-broadcast"},
+                    {"scope": "group", "target_id": "broadcast", "text": "via-unified-broadcast"},
                 )
                 self.assertEqual(st, 200)
-                await wait_msg(bob, "group", "broadcast", "via-canonical-broadcast")
+                await wait_msg(bob, "group", "broadcast", "via-unified-broadcast")
             finally:
                 await alice_ui.close()
                 await alice.stop()

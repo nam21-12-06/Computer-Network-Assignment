@@ -43,6 +43,7 @@ class _IdRegistry:
         self.chan_names: Dict[str, str] = {}
 
     def register_peer(self, peer_id: str, user_id: Optional[str] = None) -> int:
+        """Map a string peer_id to its 32-bit integer messaging ID."""
         key = str(peer_id).strip()
         num = id_to_u32(key)
         self.peer_str_to_int[key] = num
@@ -52,6 +53,7 @@ class _IdRegistry:
         return num
 
     def register_channel(self, channel_id: str, name: Optional[str] = None) -> int:
+        """Map a string channel_id to its 32-bit integer messaging ID."""
         key = str(channel_id).strip()
         num = id_to_u32(key)
         self.chan_str_to_int[key] = num
@@ -61,9 +63,11 @@ class _IdRegistry:
         return num
 
     def peer_name(self, peer_int_id: int) -> str:
+        """Resolve a 32-bit peer ID back to its string peer_id."""
         return self.peer_int_to_str.get(peer_int_id, str(peer_int_id))
 
     def channel_str(self, chan_int_id: int) -> str:
+        """Resolve a 32-bit channel ID back to its string channel_id."""
         if chan_int_id == 0:
             return "broadcast"
         return self.chan_int_to_str.get(chan_int_id, str(chan_int_id))
@@ -78,6 +82,7 @@ class PeerTransportPort(TransportPort):
         self.pending_sends: Set[asyncio.Future] = set()
 
     def send(self, peer_id: int, body: bytes) -> None:
+        """Schedule asynchronous transmission of an encoded body to peer_id."""
         peer_str = self.ids.peer_int_to_str.get(peer_id)
         if not peer_str or peer_str not in self.node.connections:
             raise ConnectionError("peer is not connected")
@@ -98,6 +103,7 @@ class PeerTransportPort(TransportPort):
                 LOGGER.warning("Async P2P send failed: %s", exc)
 
     async def flush(self) -> None:
+        """Await completion of all pending outgoing P2P frame writes."""
         if self.pending_sends:
             await asyncio.gather(*list(self.pending_sends), return_exceptions=True)
 
@@ -111,15 +117,18 @@ class PeerDirectoryPort(DirectoryPort):
         self.channel_member_peers: Dict[int, Set[int]] = {}
 
     def connected_peers(self) -> Set[int]:
+        """Return integer IDs of all currently connected peers."""
         result = set()
         for peer_str in list(self.node.connections.keys()):
             result.add(self.ids.register_peer(peer_str))
         return result
 
     def channel_members(self, channel_id: int) -> Set[int]:
+        """Return cached member peer IDs for channel_id."""
         return set(self.channel_member_peers.get(channel_id, set()))
 
     def is_channel_member(self, peer_id: int, channel_id: int) -> bool:
+        """Return True if peer_id is cached as a member of channel_id."""
         return peer_id in self.channel_member_peers.get(channel_id, set())
 
 
@@ -248,6 +257,7 @@ class HybridPeerApp:
             raise RuntimeError("Peer is not started. Please login first.")
 
     def status_dict(self) -> dict:
+        """Return a JSON-serializable snapshot of local peer state."""
         connected = sorted(self.node.connections.keys()) if self.node else []
         return {
             "mode": "hybrid_p2p",
@@ -263,6 +273,7 @@ class HybridPeerApp:
         }
 
     async def refresh_peers(self) -> List[dict]:
+        """Discover active peers from the tracker and annotate connectivity."""
         self._require_started()
         assert self.node is not None
         peers = await self.node.discover()
@@ -278,6 +289,7 @@ class HybridPeerApp:
         return enriched
 
     async def connect_peer(self, target_peer_id: str, auto_sync: bool = True) -> dict:
+        """Connect directly to target_peer_id and optionally synchronize history."""
         self._require_started()
         assert self.node is not None
         self.ids.register_peer(target_peer_id)
@@ -289,6 +301,7 @@ class HybridPeerApp:
         return {"message": "Connected to peer", "target_peer_id": target_peer_id}
 
     async def disconnect_peer(self, target_peer_id: str) -> dict:
+        """Disconnect from target_peer_id and clear pending sync streams."""
         self._require_started()
         assert self.node is not None and self.messaging is not None
         await self.node.disconnect_peer(target_peer_id)
@@ -298,6 +311,7 @@ class HybridPeerApp:
         return {"message": "Disconnected from peer", "target_peer_id": target_peer_id}
 
     async def refresh_channels(self) -> List[dict]:
+        """Fetch channels and active member rosters from the tracker."""
         self._require_started()
         assert self.directory is not None
         res = await self.tracker_client.post("/channels/list", {"peer_id": self.peer_id})
@@ -330,6 +344,7 @@ class HybridPeerApp:
         return enriched
 
     async def create_channel(self, name: str) -> dict:
+        """Create a new channel on the tracker and refresh local membership."""
         self._require_started()
         res = await self.tracker_client.post(
             "/channels/create", {"peer_id": self.peer_id, "name": name}
@@ -338,6 +353,7 @@ class HybridPeerApp:
         return res["channel"]
 
     async def join_channel(self, channel_id: str) -> dict:
+        """Join an existing channel on the tracker and refresh local membership."""
         self._require_started()
         res = await self.tracker_client.post(
             "/channels/join", {"peer_id": self.peer_id, "channel_id": channel_id}
@@ -346,6 +362,7 @@ class HybridPeerApp:
         return res["channel"]
 
     async def leave_channel(self, channel_id: str) -> dict:
+        """Leave a channel on the tracker and refresh local membership."""
         self._require_started()
         res = await self.tracker_client.post(
             "/channels/leave", {"peer_id": self.peer_id, "channel_id": channel_id}
@@ -376,6 +393,7 @@ class HybridPeerApp:
         }
 
     async def send_direct(self, target_peer_id: str, text: str) -> dict:
+        """Send a direct P2P message to target_peer_id, connecting if needed."""
         self._require_started()
         assert self.node is not None and self.messaging is not None and self.transport is not None
         target_int = self.ids.register_peer(target_peer_id)
@@ -390,6 +408,7 @@ class HybridPeerApp:
         }
 
     async def send_group(self, text: str, channel_id: Optional[str] = None) -> dict:
+        """Send a broadcast or channel-scoped P2P group message."""
         self._require_started()
         assert self.messaging is not None and self.transport is not None
         if not channel_id or channel_id == "broadcast":
@@ -406,17 +425,23 @@ class HybridPeerApp:
         }
 
     def get_history(self, scope: str, target_id: str, limit: int = 50) -> List[dict]:
+        """Return serialized local message history for the requested scope."""
         self._require_started()
         assert self.messaging is not None
         if scope == "direct":
             target_int = self.ids.register_peer(target_id)
             msgs = self.messaging.history(DIRECT, target_int, limit=limit)
         else:
-            chan_int = 0 if (not target_id or target_id == "broadcast") else self.ids.register_channel(target_id)
+            chan_int = (
+                0
+                if (not target_id or target_id == "broadcast")
+                else self.ids.register_channel(target_id)
+            )
             msgs = self.messaging.history(GROUP, chan_int, limit=limit)
         return [self._serialize_message(m) for m in msgs]
 
     async def sync_with_peer(self, target_peer_id: str) -> dict:
+        """Initiate history synchronization with one connected peer."""
         self._require_started()
         assert self.node is not None and self.messaging is not None and self.transport is not None
         if target_peer_id not in self.node.connections:
@@ -444,6 +469,7 @@ class HybridPeerApp:
         return {"peer_id": target_peer_id, "scopes": synced_scopes}
 
     async def sync_all(self) -> dict:
+        """Synchronize message history across all connected peers."""
         self._require_started()
         assert self.node is not None
         await self.refresh_channels()
@@ -456,6 +482,7 @@ class HybridPeerApp:
         return {"synced": results}
 
     def poll_events(self, after_id: int = 0, limit: int = 100) -> Tuple[List[dict], int, bool]:
+        """Return incremental local UI events published after after_id."""
         if not self.started:
             return [], after_id, False
         expired = False
@@ -522,7 +549,11 @@ class HybridPeerApp:
                 await self.refresh_channels()
                 self.messaging.receive_body(from_int, body_bytes)
             except Exception as exc:
-                LOGGER.warning("Rejected message from %s after channel refresh: %s", sender_peer, exc)
+                LOGGER.warning(
+                    "Rejected message from %s after channel refresh: %s",
+                    sender_peer,
+                    exc,
+                )
         except Exception as exc:
             LOGGER.warning("Failed processing P2P message from %s: %s", sender_peer, exc)
         finally:

@@ -1,4 +1,4 @@
-"""Cookie-based session authentication (RFC 6265) for SampleApp."""
+"""Cookie-based session authentication (RFC 6265) for StreapRous."""
 
 import threading
 import uuid
@@ -60,6 +60,9 @@ def require_auth(headers):
             401,
             "Unauthorized",
             {"error": "Authentication required. Please login first."},
+            extra_headers={
+                "WWW-Authenticate": 'Basic realm="StreapRous", charset="UTF-8"'
+            },
         )
     return str(username), None
 
@@ -100,11 +103,16 @@ def handle_login(headers="", body=""):
     session_id = verify_user(username, password)
     if not session_id:
         return build_json_response(
-            401, "Unauthorized", {"error": "Invalid username or password."}
+            401,
+            "Unauthorized",
+            {"error": "Invalid username or password."},
+            extra_headers={
+                "WWW-Authenticate": 'Basic realm="StreapRous", charset="UTF-8"'
+            },
         )
 
     print(
-        f"[SampleApp] Authenticated user '{username}', "
+        f"[Auth] Authenticated user '{username}', "
         f"issued session_id={session_id}"
     )
     return build_json_response(
@@ -116,6 +124,7 @@ def handle_login(headers="", body=""):
             "session_id": session_id,
         },
         extra_headers={
-            "Set-Cookie": f"session_id={session_id}; HttpOnly; Path=/"
+            "Set-Cookie": f"session_id={session_id}; HttpOnly; Path=/",
+            "Cache-Control": "no-store",
         },
     )

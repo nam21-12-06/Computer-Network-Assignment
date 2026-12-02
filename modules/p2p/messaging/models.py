@@ -30,16 +30,17 @@ MAX_TIMESTAMP_MS = (1 << 63) - 1
 
 
 class ProtocolError(ValueError):
-    pass
+    """Raised when a P2P message or synchronization frame is malformed."""
 
 
 def require_int(label: str, value: int, lo: int, hi: int) -> None:
+    """Validate that value is an exact integer within [lo, hi]."""
     if (type(value) is not int) or (not lo <= value <= hi):
         raise ProtocolError(f"{label} must be between {lo} and {hi}")
 
 
 def check_scope(kind: int, target_id: int) -> None:
-    """Validate message type and target id"""
+    """Validate message kind and target identifier range."""
     if (type(kind) is not int) or (kind not in CHAT_KIND):
         raise ProtocolError("Invalid message kind")
 
@@ -85,6 +86,8 @@ class ChatMessage(namedtuple(
 
 
 class SyncRequest(namedtuple("SyncRequest", "scope target_id after_seq limit")):
+    """Immutable request asking a peer to replay missed messages."""
+
     __slots__ = ()
 
     def __new__(cls, scope, target_id, after_seq, limit=MAX_SYNC_BATCH):
@@ -95,6 +98,8 @@ class SyncRequest(namedtuple("SyncRequest", "scope target_id after_seq limit")):
 
 
 class SyncEnd(namedtuple("SyncEnd", "scope target_id last_seq has_more")):
+    """Immutable sentinel marking the end of a history sync batch."""
+
     __slots__ = ()
 
     def __new__(cls, scope, target_id, last_seq, has_more):

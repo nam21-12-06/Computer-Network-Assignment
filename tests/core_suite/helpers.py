@@ -19,7 +19,7 @@ if ROOT_DIR not in sys.path:
 # Allow running on environments where optional netifaces is not installed.
 sys.modules.setdefault("netifaces", types.ModuleType("netifaces"))
 
-from apps import sampleapp
+from apps import tracker_app
 from daemon.httpadapter import HttpAdapter
 from streaprous_socket import streaprous_raw_connection as raw
 
@@ -104,13 +104,14 @@ class FakeTcpConn:
         self.closed = True
 
 
-def dispatch_http_sampleapp(raw_request):
-    """Send one raw HTTP/1.1 request through HttpAdapter -> SampleApp."""
+def dispatch_http_tracker(raw_request, routes=None):
+    """Send one raw HTTP/1.1 request through HttpAdapter -> TrackerApp (or custom routes)."""
+    target_routes = tracker_app.app.routes if routes is None else routes
     conn = FakeTcpConn(raw_request)
     adapter = HttpAdapter(
-        "127.0.0.1", 2026, conn, ("127.0.0.1", 55000), sampleapp.app.routes
+        "127.0.0.1", 2027, conn, ("127.0.0.1", 55000), target_routes
     )
-    adapter.handle_client(conn, ("127.0.0.1", 55000), sampleapp.app.routes)
+    adapter.handle_client(conn, ("127.0.0.1", 55000), target_routes)
     header_bytes, body_bytes = conn.sent.split(b"\r\n\r\n", 1)
     header_text = header_bytes.decode("utf-8")
     status_code = int(header_text.splitlines()[0].split()[1])

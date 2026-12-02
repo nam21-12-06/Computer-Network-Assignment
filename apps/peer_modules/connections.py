@@ -8,7 +8,10 @@ LOGGER = logging.getLogger(__name__)
 
 
 class ConnectionMixin:
+    """Mixin managing direct P2P TCP handshakes, framing loops, and teardown."""
+
     async def connect_peer(self, target_peer_id: str) -> None:
+        """Establish a direct P2P connection to the target peer."""
         lock = self._connect_locks.setdefault(target_peer_id, asyncio.Lock())
         async with lock:
             if target_peer_id in self.connections:
@@ -68,7 +71,12 @@ class ConnectionMixin:
         try:
             hello = await asyncio.wait_for(self._read_frame(reader), timeout=self.connect_timeout)
             candidate = hello.get("peer_id")
-            if hello.get("type") != "hello" or not isinstance(candidate, str) or not candidate or candidate == self.peer_id:
+            if (
+                hello.get("type") != "hello"
+                or not isinstance(candidate, str)
+                or not candidate
+                or candidate == self.peer_id
+            ):
                 raise ValueError("invalid handshake")
             peer_id = candidate
             if peer_id in self._connecting and self.peer_id < peer_id:
@@ -106,6 +114,7 @@ class ConnectionMixin:
         await self._write_frame(writer, frame)
 
     async def disconnect_peer(self, peer_id: str) -> None:
+        """Close and remove the active connection to the given peer."""
         writer = self.connections.pop(peer_id, None)
         if writer is not None:
             await _close_writer(writer)

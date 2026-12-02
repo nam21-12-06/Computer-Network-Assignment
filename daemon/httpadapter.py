@@ -14,7 +14,7 @@
 daemon.httpadapter
 ~~~~~~~~~~~~~~~~~
 
-This module provides a http adapter object to manage and persist 
+This module provides a http adapter object to manage and persist
 http settings (headers, bodies). The adapter supports both
 raw URL paths and RESTful route definitions, and integrates with
 Request and Response objects to handle client-server communication.
@@ -39,13 +39,11 @@ from streaprous_socket.streaprous_raw_connection import (
 )
 
 class HttpAdapter(RouteHelpers):
-    """
-    A mutable :class:`HTTP adapter <HTTP adapter>` for managing client connections
-    and routing requests.
+    """Manage client HTTP connections and route dispatch.
 
     The `HttpAdapter` class encapsulates the logic for receiving HTTP requests,
     dispatching them to appropriate route handlers, and constructing responses.
-    It supports RESTful routing via hooks and integrates with :class:`Request <Request>` 
+    It supports RESTful routing via hooks and integrates with :class:`Request <Request>`
     and :class:`Response <Response>` objects for full request lifecycle management.
 
     Attributes:
@@ -184,7 +182,11 @@ class HttpAdapter(RouteHelpers):
         # Response handler
         resp = self.response
 
-        print("[HttpAdapter] Invoke handle_client_raw for {}:{}".format(conn_info.client_ip, conn_info.client_port))
+        print(
+            "[HttpAdapter] Invoke handle_client_raw for {}:{}".format(
+                conn_info.client_ip, conn_info.client_port
+            )
+        )
 
         # Receive data using streaprous raw connection
         data = run_conn_recv(raw_socket, conn_info)
@@ -275,10 +277,10 @@ class HttpAdapter(RouteHelpers):
         return parse_cookie_header(getattr(req, "headers", None))
 
     def build_response(self, req, resp):
-        """Builds a :class:`Response <Response>` object 
+        """Build a :class:`Response <Response>` object.
 
         :param req: The :class:`Request <Request>` used to generate the response.
-        :param resp: The  response object.
+        :param resp: The response object.
         :rtype: Response
         """
         response = Response()
@@ -303,10 +305,10 @@ class HttpAdapter(RouteHelpers):
         return response
 
     def build_json_response(self, req, resp):
-        """Builds a :class:`Response <Response>` object from JSON data
+        """Build a :class:`Response <Response>` object from JSON data.
 
         :param req: The :class:`Request <Request>` used to generate the response.
-        :param resp: The  response object.
+        :param resp: The response object.
         :rtype: Response
         """
         response = Response(req)
@@ -327,7 +329,7 @@ class HttpAdapter(RouteHelpers):
 
 
     # def get_connection(self, url, proxies=None):
-        # """Returns a url connection for the given URL. 
+        # """Returns a url connection for the given URL.
 
         # :param url: The URL to connect to.
         # :param proxies: (optional) A Requests-style dictionary of proxies used on this request.
@@ -362,16 +364,13 @@ class HttpAdapter(RouteHelpers):
         This method is intended to be overridden by subclasses to inject
         custom headers. It does nothing by default.
 
-        
+
         :param request: :class:`Request <Request>` to add headers to.
         """
         pass
 
     def build_proxy_headers(self, proxy):
-        """Returns a dictionary of the headers to add to any request sent
-        through a proxy. 
-
-        :class:`HttpAdapter <HttpAdapter>`.
+        """Return headers to attach to requests sent through a proxy.
 
         :param proxy: The url of the proxy being used for this request.
         :rtype: dict

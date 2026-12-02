@@ -10,6 +10,8 @@ from .models import (
 
 
 class SyncManager(object):
+    """Manage incremental history synchronization streams between peers."""
+
     def __init__(self, local_peer_id, store, send_body, is_channel_member, events):
         require_int("local_peer_id", local_peer_id, 1, MAX_U32)
         if store.local_peer_id != local_peer_id:
@@ -66,6 +68,7 @@ class SyncManager(object):
             raise
 
     def handle_request(self, peer_id, request):
+        """Replay locally authored messages requested by peer_id and send SyncEnd."""
         if not isinstance(request, SyncRequest):
             raise ProtocolError("expected SyncRequest")
         self._check_access(peer_id, request.scope, request.target_id, incoming=True)
@@ -80,6 +83,7 @@ class SyncManager(object):
         ))
 
     def handle_end(self, peer_id, end):
+        """Advance or finish a pending sync stream upon receiving SyncEnd."""
         if not isinstance(end, SyncEnd):
             raise ProtocolError("expected SyncEnd")
         self._check_access(peer_id, end.scope, end.target_id)
@@ -112,6 +116,7 @@ class SyncManager(object):
             })
 
     def on_connection_closed(self, peer_id):
+        """Drop all pending synchronization streams associated with peer_id."""
         require_int("peer_id", peer_id, 1, MAX_U32)
         with self._lock:
             for key in list(self._pending):

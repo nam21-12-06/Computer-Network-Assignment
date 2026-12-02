@@ -720,6 +720,7 @@ def connect(s: socket.socket, src_ip: str, src_port: int, dst_ip: str,
 
 
 def connection_state(key):
+    """Return or initialize the TcpControlState for an established connection."""
     with connections_lock:
         session = connections.get(key)
         if session is None or session.state != "ESTABLISHED":
@@ -728,6 +729,7 @@ def connection_state(key):
 
 
 def connection_session(key, state):
+    """Return the active conn_struct if state still owns key."""
     with connections_lock:
         if get_tcp_state(key) is state:
             return connections.get(key)
@@ -735,12 +737,14 @@ def connection_session(key, state):
 
 
 def store_connection(key, state, session):
+    """Persist an updated conn_struct if state still owns key."""
     with connections_lock:
         if get_tcp_state(key) is state:
             connections[key] = session
 
 
 def discard_connection(key, state):
+    """Remove connection state and packet queue, then wake waiting threads."""
     with connections_lock:
         if get_tcp_state(key) is state:
             connections.pop(key, None)
@@ -750,6 +754,7 @@ def discard_connection(key, state):
 
 
 def send_connection_ack(sock, session, state):
+    """Transmit a pure TCP ACK advertising the current receive window."""
     packet = build_tcp_packet(
         session.server_ip, session.client_ip, session.server_port, session.client_port,
         seq=session.server_seq, ack_seq=session.client_seq, ack=1, window=state.rcv.advertise(),
@@ -759,6 +764,7 @@ def send_connection_ack(sock, session, state):
 
 
 def process_connection_packet(sock, key, state, packet):
+    """Parse and apply one incoming TCP segment for an established connection."""
     session = connection_session(key, state)
     if session is None or not packet:
         return
@@ -806,6 +812,7 @@ def process_connection_packet(sock, key, state, packet):
 
 
 def read_connection_packet(sock, key, state, timeout):
+    """Wait for and process the next queued packet for connection key."""
     timeout = min(max(0.0, timeout), 1.0)
     if state.reading_packet:
         state.changed.wait(timeout)
@@ -827,6 +834,7 @@ def read_connection_packet(sock, key, state, timeout):
 
 
 def run_conn_recv(s: socket.socket, conn_info: conn_struct, timeout: float = None) -> bytes:
+    """Receive ordered payload bytes from an established raw-socket connection."""
     key = (conn_info.client_ip, conn_info.client_port)
     state = connection_state(key)
     if state is None:
@@ -871,6 +879,7 @@ def run_conn_send(s: socket.socket, conn_info: conn_struct, payload: bytes) -> i
 
 
 def close_connection(s: socket.socket, conn_info: conn_struct):
+    """Send FIN-ACK to terminate conn_info and discard its state."""
     key = (conn_info.client_ip, conn_info.client_port)
     state = connection_state(key)
     if state is None:
@@ -885,13 +894,16 @@ def close_connection(s: socket.socket, conn_info: conn_struct):
                 seq=session.server_seq, ack_seq=session.client_seq, ack=1, fin=1,
                 window=state.rcv.advertise(),
             )
-            header = build_ip_header(session.server_ip, session.client_ip, socket.IPPROTO_TCP, len(packet))
+            header = build_ip_header(
+                session.server_ip, session.client_ip, socket.IPPROTO_TCP, len(packet)
+            )
             s.sendto(header + packet, (session.client_ip, 0))
         finally:
             discard_connection(key, state)
 
 
 def close_all_connections():
+    """Discard all active connections, queues, and TCP control states."""
     with connections_lock:
         with tcp_states_lock:
             states = list(tcp_states.values())
@@ -909,39 +921,48 @@ def close_all_connections():
 # ---------------------------------------------------------------------------
 
 def transport_send(s: socket.socket, conn_info: conn_struct, payload: bytes) -> int:
+    """Transmit payload over the custom transport layer."""
     return run_conn_send(s, conn_info, payload)
 
 
 def transport_recv(s: socket.socket, conn_info: conn_struct, timeout: float = None) -> bytes:
+    """Receive payload bytes from the custom transport layer."""
     return run_conn_recv(s, conn_info, timeout=timeout)
 
 
 def transport_close(s: socket.socket, conn_info: conn_struct):
+    """Close an established custom transport connection."""
     close_connection(s, conn_info)
 
 
 class RawTransportSocket:
-    """Object-oriented wrapper for Transport Layer."""
+    """Object-oriented wrapper for the raw-socket transport layer."""
+
     def __init__(self, raw_sock=None, interface=None):
         self.sock = raw_sock or create_raw_socket()
         self.interface = interface
         self.conn_info = None
 
     def accept(self, listen_ip, listen_port):
+        """Accept an incoming raw-socket TCP connection."""
         self.conn_info = accept(self.sock, listen_ip, listen_port, self.interface)
         return self.conn_info
 
     def connect(self, src_ip, src_port, dst_ip, dst_port):
+        """Open an outbound raw-socket TCP connection."""
         self.conn_info = connect(self.sock, src_ip, src_port, dst_ip, dst_port, self.interface)
         return self.conn_info
 
     def send(self, data: bytes) -> int:
+        """Send bytes reliably over the active connection."""
         return run_conn_send(self.sock, self.conn_info, data)
 
     def recv(self, timeout: float = None) -> bytes:
+        """Receive bytes from the active connection."""
         return run_conn_recv(self.sock, self.conn_info, timeout=timeout)
 
     def close(self):
+        """Close the active connection if established."""
         if self.conn_info:
             close_connection(self.sock, self.conn_info)
             self.conn_info = None

@@ -38,7 +38,16 @@ def _payload(body: object) -> dict:
     return payload
 
 
-def _error_response(error: TrackerError) -> Tuple[dict, int]:
+WWW_AUTHENTICATE_HEADER = 'Basic realm="StreapRous", charset="UTF-8"'
+
+
+def _error_response(error: TrackerError):
+    if error.status_code == 401:
+        return (
+            {"error": str(error)},
+            401,
+            {"WWW-Authenticate": WWW_AUTHENTICATE_HEADER},
+        )
     return {"error": str(error)}, error.status_code
 
 
@@ -51,7 +60,6 @@ def _request_ip(headers: dict, payload: dict) -> object:
 
 
 @app.route("/login", methods=["POST"])
-@app.route("/login/", methods=["POST"])
 def login(headers: dict, body: object, cookies=None):
     """Authenticate a user via HTTP Basic Auth or JSON credentials."""
     token = (cookies or {}).get("session_id")
@@ -87,7 +95,6 @@ def login(headers: dict, body: object, cookies=None):
 
 
 @app.route("/logout", methods=["POST"])
-@app.route("/logout/", methods=["POST"])
 def logout(headers: dict, body: object, cookies=None):
     """Invalidate the current HTTP session cookie."""
     token = (cookies or {}).get("session_id")
@@ -101,9 +108,8 @@ def logout(headers: dict, body: object, cookies=None):
 
 
 @app.route("/tracker/register", methods=["POST"])
-@app.route("/submit-info", methods=["POST"])
-@app.route("/submit-info/", methods=["POST"])
 def register_peer(headers: dict, body: object) -> Tuple[dict, int]:
+    """Register or refresh an active peer endpoint on the tracker."""
     try:
         session_user = _session_user(headers)
         data = _payload(body)
@@ -125,48 +131,20 @@ def register_peer(headers: dict, body: object) -> Tuple[dict, int]:
         return _error_response(error)
 
 
-@app.route("/add-list", methods=["POST"])
-@app.route("/add-list/", methods=["POST"])
-def add_peer_list(headers: dict, body: object) -> Tuple[dict, int]:
-    """Register one peer or a batch of peers into the tracker list."""
-    try:
-        session_user = _session_user(headers)
-        data = _payload(body)
-        raw_items = data.get("peers") if isinstance(data.get("peers"), list) else [data]
-        if not raw_items:
-            raise TrackerError("peer list cannot be empty", 400)
-        added = []
-        for item in raw_items:
-            if not isinstance(item, dict):
-                raise TrackerError("peer entry must be a JSON object", 400)
-            requested_user = item.get("user_id") or item.get("username")
-            if REQUIRE_AUTH and session_user:
-                if requested_user and str(requested_user).strip() != session_user:
-                    raise TrackerError("user_id does not match authenticated session", 403)
-                effective_user = session_user
-            else:
-                effective_user = requested_user or session_user
-            peer = tracker.register_peer(
-                item.get("peer_id"),
-                effective_user,
-                _request_ip(headers, item),
-                item.get("listen_port", item.get("port")),
-            )
-            added.append(peer)
-        peers = tracker.list_active_peers()
-        return {"added": added, "peers": peers, "count": len(peers)}, 200
-    except TrackerError as error:
-        return _error_response(error)
-
-
 @app.route("/tracker/heartbeat", methods=["POST"])
 def heartbeat(headers: dict, body: object) -> Tuple[dict, int]:
+    """Refresh peer liveness and optionally update its endpoint."""
     try:
         _session_user(headers)
         data = _payload(body)
+        observed_ip = (
+            _request_ip(headers, data)
+            if (headers.get("x-remote-ip") or data.get("ip"))
+            else None
+        )
         peer = tracker.heartbeat(
             data.get("peer_id"),
-            ip=_request_ip(headers, data) if (headers.get("x-remote-ip") or data.get("ip")) else None,
+            ip=observed_ip,
             listen_port=data.get("listen_port"),
         )
         return {"peer": peer}, 200
@@ -175,9 +153,8 @@ def heartbeat(headers: dict, body: object) -> Tuple[dict, int]:
 
 
 @app.route("/tracker/peers", methods=["POST"])
-@app.route("/get-list", methods=["GET"])
-@app.route("/get-list/", methods=["GET"])
 def list_peers(headers: dict, body: object) -> Tuple[dict, int]:
+    """Return all currently active peers, excluding the caller if provided."""
     try:
         _session_user(headers)
         data = _payload(body)
@@ -189,6 +166,7 @@ def list_peers(headers: dict, body: object) -> Tuple[dict, int]:
 
 @app.route("/tracker/disconnect", methods=["POST"])
 def disconnect_peer(headers: dict, body: object) -> Tuple[dict, int]:
+    """Mark a peer as inactive and remove it from active discovery."""
     try:
         _session_user(headers)
         data = _payload(body)
@@ -199,9 +177,8 @@ def disconnect_peer(headers: dict, body: object) -> Tuple[dict, int]:
 
 
 @app.route("/tracker/connect-peer", methods=["POST"])
-@app.route("/connect-peer", methods=["POST"])
-@app.route("/connect-peer/", methods=["POST"])
 def connect_peer(headers: dict, body: object) -> Tuple[dict, int]:
+    """Resolve an active target peer's endpoint for direct P2P setup."""
     try:
         _session_user(headers)
         data = _payload(body)
@@ -213,6 +190,7 @@ def connect_peer(headers: dict, body: object) -> Tuple[dict, int]:
 
 @app.route("/channels/list", methods=["POST"])
 def list_all_channels(headers: dict, body: object) -> Tuple[dict, int]:
+    """List all channels and indicate whether the requesting peer joined."""
     try:
         _session_user(headers)
         data = _payload(body)
@@ -224,6 +202,7 @@ def list_all_channels(headers: dict, body: object) -> Tuple[dict, int]:
 
 @app.route("/channels/create", methods=["POST"])
 def create_channel(headers: dict, body: object) -> Tuple[dict, int]:
+    """Create a new chat channel owned by the requesting peer's user."""
     try:
         _session_user(headers)
         data = _payload(body)
@@ -235,6 +214,7 @@ def create_channel(headers: dict, body: object) -> Tuple[dict, int]:
 
 @app.route("/channels/join", methods=["POST"])
 def join_channel(headers: dict, body: object) -> Tuple[dict, int]:
+    """Add the requesting peer's user account to an existing channel."""
     try:
         _session_user(headers)
         data = _payload(body)
@@ -246,6 +226,7 @@ def join_channel(headers: dict, body: object) -> Tuple[dict, int]:
 
 @app.route("/channels/leave", methods=["POST"])
 def leave_channel(headers: dict, body: object) -> Tuple[dict, int]:
+    """Remove the requesting peer's user account from a channel."""
     try:
         _session_user(headers)
         data = _payload(body)
@@ -257,6 +238,7 @@ def leave_channel(headers: dict, body: object) -> Tuple[dict, int]:
 
 @app.route("/channels/mine", methods=["POST"])
 def list_my_channels(headers: dict, body: object) -> Tuple[dict, int]:
+    """List all channels currently joined by the requesting peer."""
     try:
         _session_user(headers)
         data = _payload(body)
@@ -268,6 +250,7 @@ def list_my_channels(headers: dict, body: object) -> Tuple[dict, int]:
 
 @app.route("/channels/members", methods=["POST"])
 def list_channel_members(headers: dict, body: object) -> Tuple[dict, int]:
+    """List active member peer endpoints belonging to a channel."""
     try:
         _session_user(headers)
         data = _payload(body)
@@ -277,7 +260,7 @@ def list_channel_members(headers: dict, body: object) -> Tuple[dict, int]:
         return _error_response(error)
 
 
-def create_tracker_app(ip: str, port: int) -> None:
+def create_tracker_app(ip: str, port: int, interface: Optional[str] = None) -> None:
     """Start the tracker REST application at the supplied address."""
     app.prepare_address(ip, port)
-    app.run()
+    app.run(interface=interface)

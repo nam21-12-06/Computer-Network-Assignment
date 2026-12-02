@@ -26,7 +26,7 @@ from tests.core_suite.helpers import (  # noqa: E402
     build_raw_segment,
 )
 
-from apps import sampleapp, tracker_app
+from apps import tracker_app
 from apps.tracker import TrackerService
 from apps.tracker_modules.server import TrackerServer
 from daemon.httpadapter import HttpAdapter
@@ -65,6 +65,12 @@ class TestReq1StreamingTransport(unittest.TestCase):
         self.assertTrue(buf.window_update_needed())
         self.assertEqual(buf.advertise(), 4)
         self.assertFalse(buf.window_update_needed())
+
+        # Out-of-order streaming reassembly in ReceiveBuffer
+        ooo = ReceiveBuffer(32)
+        self.assertEqual(ooo.on_segment(3, b"DEF"), 0)
+        self.assertEqual(ooo.on_segment(0, b"ABC"), 6)
+        self.assertEqual(ooo.read(), b"ABCDEF")
 
         # Congestion control: Slow Start -> CUBIC at ssthresh, 3 dup-ACK cuts once, timeout resets
         cc = CubicCC()
@@ -118,33 +124,34 @@ class TestReq1StreamingTransport(unittest.TestCase):
             drop_tcp_state(hs_key)
             remove_packet_queue(hs_key)
 
-        # 2. Receive wraparound + duplicate drop + MSS segmentation + Karn + live TCP header hooks
+        # 2. Out-of-order + 32-bit wraparound recv, MSS streaming, Karn & live TCP header hooks
         key = ("127.0.0.1", 41101)
         conn = raw.conn_struct(
             "127.0.0.1", 41101, "127.0.0.2", 9000,
             "ESTABLISHED", 2001, 0xFFFFFFFE, 2001, time.time(),
-            waiting=None, estimated_rtt=0.5, dev_rtt=0.25, rto=0.05,
+            estimated_rtt=0.5, dev_rtt=0.25, rto=0.05,
         )
         with raw.connections_lock:
             raw.connections[key] = conn
         state = create_tcp_state(key)
         try:
+            # Deliver segment 2 ("cd" at wrapped seq 0) before segment 1 ("ab" at 0xFFFFFFFE)
             pkt_q = queue.Queue()
-            pkt_q.put((build_raw_segment(41101, 9000, 0xFFFFFFFE, 2001, 0x18, payload=b"abcd"), ("127.0.0.1", 0)))
-            pkt_q.put((build_raw_segment(41101, 9000, 0xFFFFFFFE, 2001, 0x18, payload=b"abcd"), ("127.0.0.1", 0)))
+            pkt_q.put((build_raw_segment(41101, 9000, 0, 2001, 0x18, payload=b"cd"), ("127.0.0.1", 0)))
+            pkt_q.put((build_raw_segment(41101, 9000, 0xFFFFFFFE, 2001, 0x18, payload=b"ab"), ("127.0.0.1", 0)))
             recv_sock = FakeRawSocket()
             with patch.object(raw, "get_packet_queue", return_value=pkt_q):
-                self.assertEqual(raw.run_conn_recv(recv_sock, conn), b"abcd")
+                self.assertEqual(raw.run_conn_recv(recv_sock, conn, timeout=0.5), b"abcd")
             self.assertEqual(raw.connections[key].client_seq, 2)
 
-            # MSS segmentation (1400B + 200B) & rwnd header advertisement
+            # Pipelined streaming: 1400B (MSS cap) + 60B (fills initial cwnd=1460), then 140B after ACK
             payload = b"A" * 1400 + b"B" * 200
             a1 = (build_raw_segment(41101, 9000, 2, 2001 + 1400, 0x10, window=4096), ("127.0.0.1", 0))
             a2 = (build_raw_segment(41101, 9000, 2, 2001 + len(payload), 0x10, window=4096), ("127.0.0.1", 0))
             send_sock = FakeRawSocket()
             with patch.object(raw, "get_packet_queue", return_value=ScriptedQueue([a1, a2])):
                 self.assertEqual(raw.run_conn_send(send_sock, raw.connections[key], payload), len(payload))
-            self.assertEqual([len(p[40:]) for p, _ in send_sock.sent], [1400, 200])
+            self.assertEqual([len(p[40:]) for p, _ in send_sock.sent], [1400, 60, 140])
             self.assertEqual(struct.unpack("!H", send_sock.sent[0][0][34:36])[0], state.rcv.rwnd)
             self.assertEqual(state.peer_rwnd, 4096)
 
@@ -153,7 +160,21 @@ class TestReq1StreamingTransport(unittest.TestCase):
             seq_now = raw.connections[key].server_seq
             karn_ack = (build_raw_segment(41101, 9000, 2, seq_now + 3, 0x10), ("127.0.0.1", 0))
             karn_sock = FakeRawSocket()
-            with patch.object(raw, "get_packet_queue", return_value=ScriptedQueue([queue.Empty(), karn_ack])):
+
+            class DelayedAckQueue:
+                def __init__(self):
+                    self.calls = 0
+
+                def get(self, timeout=None):
+                    self.calls += 1
+                    if self.calls == 1:
+                        time.sleep(0.02)
+                        raise queue.Empty()
+                    return karn_ack
+
+            with patch("modules.transport_control.reliability.MIN_RTO", 0.01), \
+                 patch.object(raw, "get_packet_queue", return_value=DelayedAckQueue()):
+                raw.connections[key] = raw.connections[key]._replace(rto=0.01)
                 self.assertEqual(raw.run_conn_send(karn_sock, raw.connections[key], b"xyz"), 3)
             self.assertEqual(len(karn_sock.sent), 2)
             self.assertEqual(raw.connections[key].estimated_rtt, rtt_before)
@@ -170,14 +191,14 @@ class TestReq1StreamingTransport(unittest.TestCase):
             "ESTABLISHED", 1000, 500, 1001, time.time(),
         )
         sent, closed = [], []
-        adapter = HttpAdapter("192.168.56.10", 2026, None, ("192.168.56.20", 51000), sampleapp.app.routes)
+        adapter = HttpAdapter("192.168.56.10", 2027, None, ("192.168.56.20", 51000), tracker_app.app.routes)
         adapter.conn_info = conn_info
         raw_req = b'POST /login HTTP/1.1\r\nHost: 192.168.56.10\r\n\r\n{"username":"vm2","password":"pw"}'
         with patch("daemon.httpadapter.run_conn_recv", return_value=raw_req), \
              patch("daemon.httpadapter.run_conn_send", side_effect=lambda s, c, d: sent.append(d)), \
              patch("daemon.httpadapter.close_connection", side_effect=lambda s, c: closed.append(True)), \
              patch("daemon.httpadapter.time.sleep", return_value=None):
-            adapter.handle_client_raw(None, conn_info, sampleapp.app.routes)
+            adapter.handle_client_raw(None, conn_info, tracker_app.app.routes)
         response = b"".join(sent)
         self.assertEqual(len(closed), 1)
         self.assertIn(b"HTTP/1.1 200 OK", response)

@@ -26,10 +26,10 @@ from tests.core_suite.helpers import (  # noqa: E402
     FakeTcpConn,
     ROOT_DIR,
     ScriptedQueue,
-    dispatch_http_sampleapp,
+    dispatch_http_tracker,
 )
 
-from apps import auth, authentication, channels, sampleapp, tracker, tracker_app
+from apps import auth, authentication, tracker_app
 from apps.peer import PeerNode
 from apps.tracker import TrackerError, TrackerService
 from apps.tracker_modules.server import TrackerServer
@@ -42,33 +42,32 @@ class TestReq6ErrorHandling(unittest.TestCase):
     """Tests for HTTP/REST error responses, transport/P2P fault tolerance & code QA."""
 
     def setUp(self):
+        self._prev_req = tracker_app.REQUIRE_AUTH
+        self._prev_svc = tracker_app.tracker
+        tracker_app.REQUIRE_AUTH = True
+        tracker_app.tracker = TrackerService()
         with auth._AUTH_LOCK:
             auth._ACTIVE_SESSIONS.clear()
         with authentication._lock:
             authentication._sessions.clear()
-        with tracker._TRACKER_LOCK:
-            tracker._PEER_REGISTRY.clear()
-        with channels._CHANNEL_LOCK:
-            channels._CHANNELS.clear()
-            channels._CHANNELS["general"] = {
-                "name": "general", "creator": "system", "members": set()
-            }
-            channels._CHANNEL_MESSAGES.clear()
-            channels._CHANNEL_MESSAGES["general"] = []
+
+    def tearDown(self):
+        tracker_app.REQUIRE_AUTH = self._prev_req
+        tracker_app.tracker = self._prev_svc
 
     def test_6a_http_and_rest_error_codes(self):
-        """Verify 400, 401, 404, 409, 500, 502, malformed Cookie & Transfer-Encoding rejection."""
+        """Verify 400, 401, 403, 404, 409, 500, malformed Cookie & Transfer-Encoding rejection."""
         # 1. Malformed HTTP request line over raw socket -> 400 Bad Request
         conn_info = raw.conn_struct(
-            "192.168.56.20", 51001, "192.168.56.10", 2026,
+            "192.168.56.20", 51001, "192.168.56.10", 2027,
             "ESTABLISHED", 1000, 500, 1001, time.time(),
         )
         sent, closed = [], []
-        adapter = HttpAdapter("192.168.56.10", 2026, None, ("192.168.56.20", 51001), sampleapp.app.routes)
+        adapter = HttpAdapter("192.168.56.10", 2027, None, ("192.168.56.20", 51001), tracker_app.app.routes)
         with patch("daemon.httpadapter.run_conn_recv", return_value=b"GARBAGE\r\n\r\n"), \
              patch("daemon.httpadapter.run_conn_send", side_effect=lambda s, c, d: sent.append(d)), \
              patch("daemon.httpadapter.close_connection", side_effect=lambda s, c: closed.append(True)):
-            adapter.handle_client_raw(None, conn_info, sampleapp.app.routes)
+            adapter.handle_client_raw(None, conn_info, tracker_app.app.routes)
         self.assertTrue(b"".join(sent).startswith(b"HTTP/1.1 400 Bad Request"))
         self.assertEqual(len(closed), 1)
 
@@ -77,65 +76,75 @@ class TestReq6ErrorHandling(unittest.TestCase):
         req.prepare("GET /index.html HTTP/1.1\r\nHost: x\r\nCookie: ;;;bad==cookie\r\n\r\n", {})
         self.assertIsInstance(req.cookies, dict)
 
-        # 3. 401 Unauthorized on protected route & 400 Bad Request on missing login fields
-        code, _, _ = dispatch_http_sampleapp("GET /get-list HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        # 3. 401 Unauthorized on protected route includes WWW-Authenticate (RFC 7235)
+        code, unauth_hdrs, _ = dispatch_http_tracker("POST /tracker/peers HTTP/1.1\r\nHost: localhost\r\n\r\n{}")
         self.assertEqual(code, 401)
-        code, _, _ = dispatch_http_sampleapp('POST /login HTTP/1.1\r\nHost: localhost\r\n\r\n{"username":"a"}')
+        self.assertIn("Basic realm=", unauth_hdrs.get("www-authenticate", ""))
+        code, _, _ = dispatch_http_tracker('POST /login HTTP/1.1\r\nHost: localhost\r\n\r\n{"username":"a"}')
         self.assertEqual(code, 400)
 
         # Obtain valid session cookie for remaining status-code checks
-        code, hdrs, _ = dispatch_http_sampleapp(
+        code, hdrs, _ = dispatch_http_tracker(
             'POST /login HTTP/1.1\r\nHost: localhost\r\n\r\n{"username":"errtest","password":"pw"}'
         )
         self.assertEqual(code, 200)
+        self.assertEqual(hdrs.get("cache-control"), "no-store")
         cookie = hdrs["set-cookie"].split(";", 1)[0]
 
-        # 4. 400 invalid port, 404 unknown channel, 409 duplicate channel
-        code, _, _ = dispatch_http_sampleapp(
-            "POST /submit-info HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                cookie, json.dumps({"ip": "127.0.0.1", "port": 99999})
+        # 4. 400 invalid port, 403 user_id mismatch, 404 unknown channel, 409 peer_id conflict
+        code, _, _ = dispatch_http_tracker(
+            "POST /tracker/register HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie, json.dumps({"peer_id": "p-err", "user_id": "errtest", "listen_port": 99999})
             )
         )
         self.assertEqual(code, 400)
 
-        code, _, _ = dispatch_http_sampleapp(
+        code, _, _ = dispatch_http_tracker(
+            "POST /tracker/register HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie, json.dumps({"peer_id": "p-err", "user_id": "impostor", "listen_port": 9001})
+            )
+        )
+        self.assertEqual(code, 403)
+
+        code, _, _ = dispatch_http_tracker(
+            "POST /tracker/register HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie, json.dumps({"peer_id": "p-err", "user_id": "errtest", "listen_port": 9001})
+            )
+        )
+        self.assertEqual(code, 201)
+
+        code, _, _ = dispatch_http_tracker(
             "POST /channels/join HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                cookie, json.dumps({"channel_name": "does-not-exist"})
+                cookie, json.dumps({"peer_id": "p-err", "channel_id": "does-not-exist"})
             )
         )
         self.assertEqual(code, 404)
 
-        code, _, _ = dispatch_http_sampleapp(
-            "POST /channels/create HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                cookie, json.dumps({"channel_name": "general"})
+        code, hdrs2, _ = dispatch_http_tracker(
+            'POST /login HTTP/1.1\r\nHost: localhost\r\n\r\n{"username":"otheruser","password":"pw"}'
+        )
+        self.assertEqual(code, 200)
+        cookie2 = hdrs2["set-cookie"].split(";", 1)[0]
+
+        code, _, _ = dispatch_http_tracker(
+            "POST /tracker/register HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
+                cookie2, json.dumps({"peer_id": "p-err", "user_id": "otheruser", "listen_port": 9002})
             )
         )
         self.assertEqual(code, 409)
 
-        # 5. 502 Bad Gateway when connecting to a closed peer port via /connect-peer
-        dead_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        dead_sock.bind(("127.0.0.1", 0))
-        closed_port = dead_sock.getsockname()[1]
-        dead_sock.close()
-        code, _, _ = dispatch_http_sampleapp(
-            "POST /connect-peer HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                cookie, json.dumps({"ip": "127.0.0.1", "port": closed_port})
-            )
-        )
-        self.assertEqual(code, 502)
-
-        # 6. 500 Internal Server Error when a route handler raises an unexpected exception
+        # 5. 500 Internal Server Error when a route handler raises an unexpected exception
         def broken_handler(headers, body):
             raise RuntimeError("boom")
 
         boom_conn = FakeTcpConn("GET /boom HTTP/1.1\r\nHost: localhost\r\n\r\n")
         boom_routes = {("GET", "/boom"): broken_handler}
-        HttpAdapter("127.0.0.1", 2026, boom_conn, ("127.0.0.1", 55001), boom_routes).handle_client(
+        HttpAdapter("127.0.0.1", 2027, boom_conn, ("127.0.0.1", 55001), boom_routes).handle_client(
             boom_conn, ("127.0.0.1", 55001), boom_routes
         )
         self.assertTrue(boom_conn.sent.startswith(b"HTTP/1.1 500 Internal Server Error"))
 
-        # 7. TrackerServer rejects unsupported Transfer-Encoding with 400
+        # 6. TrackerServer rejects unsupported Transfer-Encoding with 400
         prev_req, prev_svc = tracker_app.REQUIRE_AUTH, tracker_app.tracker
         tracker_app.REQUIRE_AUTH = False
         tracker_app.tracker = TrackerService()
@@ -169,13 +178,15 @@ class TestReq6ErrorHandling(unittest.TestCase):
         conn = raw.conn_struct(
             "127.0.0.1", 41106, "127.0.0.2", 9000,
             "ESTABLISHED", 2001, 101, 2001, time.time(),
-            waiting=None, estimated_rtt=0.5, dev_rtt=0.25, rto=0.05,
+            estimated_rtt=0.01, dev_rtt=0.005, rto=0.01,
         )
         with raw.connections_lock:
             raw.connections[key] = conn
         try:
             sock = FakeRawSocket()
-            with patch.object(raw, "get_packet_queue", return_value=ScriptedQueue([])):
+            with patch("modules.transport_control.reliability.MIN_RTO", 0.005), \
+                 patch("modules.transport_control.reliability.MAX_RTO", 0.02), \
+                 patch.object(raw, "get_packet_queue", return_value=ScriptedQueue([])):
                 self.assertEqual(raw.run_conn_send(sock, conn, b"drop"), -1)
             self.assertEqual(len(sock.sent), 5)
         finally:
