@@ -1,106 +1,177 @@
-import queue
 import time
 
-# Safe per-segment TCP payload size (< 1460-byte Ethernet MSS) so raw IP+TCP
-# packets never exceed the 1500-byte MTU and trigger EMSGSIZE on Linux sendto().
+
 MAX_SEGMENT_SIZE = 1400
+SEQ_MOD = 1 << 32
+MAX_ATTEMPTS = 5
+MIN_RTO = 0.25
+MAX_RTO = 60.0
 
 
-def check_sequence(client_seq, pkt_seq, payload):
-    in_order = (pkt_seq == client_seq)
-    next_ack = client_seq
-    if in_order:
-        next_ack = (client_seq + len(payload))%(2 ** 32)
-    return (in_order, next_ack)
+class PendingSegment:
+    def __init__(self, seq, payload, sent_at):
+        self.seq = seq
+        self.payload = payload
+        self.sent_at = sent_at
+        self.attempts = 1
 
 
-def check_ack(waiting, pkt_ack):
-    if waiting is None:
-        return False
-    waiting_seq, waiting_payload = waiting
-    expected_ack = (waiting_seq + len(waiting_payload))%(2 ** 32)
-    return (pkt_ack == expected_ack)
+def sequence_offset(seq, start):
+    return (seq - start + SEQ_MOD // 2) % SEQ_MOD - SEQ_MOD // 2
 
 
 def update_timeout(session, sample_rtt):
-    #85, estimate_rrt=(1-alpha)* + alpha = 0.125
     estimated_rtt = 0.875 * session.estimated_rtt + 0.125 * sample_rtt
-    #slide 86 Beta = 0.25
     dev_rtt = 0.75 * session.dev_rtt + 0.25 * abs(sample_rtt - estimated_rtt)
-    rto_new = estimated_rtt + 4*dev_rtt
-    return session._replace(estimated_rtt=estimated_rtt, dev_rtt=dev_rtt, rto=rto_new)
+    return session._replace(
+        estimated_rtt=estimated_rtt,
+        dev_rtt=dev_rtt,
+        rto=estimated_rtt + 4 * dev_rtt,
+    )
 
 
-def _send_segment_reliable(s, conn_info, payload):
+def receive_ack(session, state, seq, ack, window, pure_ack):
+    oldest_seq = state.pending[0].seq if state.pending else session.server_seq
+    acknowledged = (ack - oldest_seq) % SEQ_MOD
+    in_flight = (session.server_seq - oldest_seq) % SEQ_MOD
+    if acknowledged > in_flight:
+        return session
+
+    last_update = state.last_window_update
+    seq_advance = (seq - last_update[0]) % SEQ_MOD if last_update else 0
+    window_unchanged = window == state.peer_rwnd
+    if (last_update is None or 0 < seq_advance < SEQ_MOD // 2
+            or seq_advance == 0 and (ack - last_update[1]) % SEQ_MOD < SEQ_MOD // 2):
+        state.peer_rwnd = window
+        state.last_window_update = (seq, ack)
+
+    if not acknowledged:
+        if state.pending and pure_ack and window_unchanged:
+            state.cc.on_dup_ack()
+        return session
+
+    now = time.monotonic()
+    sample_sent_at = None
+    retransmitted = False
+    while acknowledged:
+        segment = state.pending[0]
+        retransmitted |= segment.sent_at is None
+        sample_sent_at = segment.sent_at
+        if acknowledged < len(segment.payload):
+            segment.seq = ack
+            segment.payload = segment.payload[acknowledged:]
+            segment.sent_at = None
+            break
+        acknowledged -= len(segment.payload)
+        state.pending.popleft()
+
+    if not retransmitted and sample_sent_at is not None:
+        session = update_timeout(session, now - sample_sent_at)
+    state.retransmit_at = now + max(session.rto, MIN_RTO) if state.pending else None
+    state.cc.on_new_ack(now)
+    return session
+
+
+def transmit(raw, sock, session, state, seq, payload):
+    raw.send_tcp_data_segment(
+        sock, session.server_ip, session.client_ip, session.server_port, session.client_port,
+        seq=seq, ack_seq=session.client_seq, payload=payload, window=state.rcv.advertise(),
+    )
+
+
+def send_new_data(raw, sock, key, session, state, payload, probe=False):
+    sent_at = time.monotonic()
+    transmit(raw, sock, session, state, session.server_seq, payload)
+    if not state.pending:
+        state.retransmit_at = sent_at + max(session.rto, MIN_RTO)
+    state.pending.append(PendingSegment(session.server_seq, payload, None if probe else sent_at))
+    session = session._replace(
+        server_seq=(session.server_seq + len(payload)) % SEQ_MOD,
+        last_activity=time.time(),
+    )
+    raw.store_connection(key, state, session)
+    return session
+
+
+def send_reliable(sock, conn_info, payload):
     from streaprous_socket import streaprous_raw_connection as raw
 
-    client_key = (conn_info.client_ip, conn_info.client_port)
-    with raw.connections_lock:
-        session = raw.connections.get(client_key)
-        if session is None:
-            return -1
-        if session.waiting is not None:
-            return -1
-        if not payload:
-            return 0
-
-    state = raw.get_tcp_state(client_key)
+    key = (conn_info.client_ip, conn_info.client_port)
+    state = raw.connection_state(key)
+    if state is None or not state.send_lock.acquire(blocking=False):
+        return -1
 
     try:
-        start_seq = session.server_seq
-        waiting = (start_seq, payload)
-        for attempt in range(1, 6):
-            sent_at = time.monotonic()
-            window = state.rcv.advertise() if state else 5840
-            bytes_sent = raw.send_tcp_data_segment(s, conn_info.server_ip, conn_info.client_ip, conn_info.server_port, conn_info.client_port, seq=start_seq, ack_seq=session.client_seq, payload=payload, window=window)
-            if attempt == 1:
-                next_seq = (start_seq + bytes_sent) % (2 ** 32)
-                with raw.connections_lock:
-                    if client_key in raw.connections:
-                        raw.connections[client_key] = session._replace(server_seq=next_seq, waiting=waiting, last_activity=time.time())
-                packet_queue = raw.get_packet_queue(client_key)
-            deadline = sent_at + max(session.rto, 0.25)
+        with state.changed:
             try:
-                while True:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        break
-                    packet, nouse_addr = packet_queue.get(timeout=remaining)
-                    pkt_ack = raw.get_ack(packet)
-                    if state and pkt_ack is not None:
-                        state.peer_rwnd = raw.get_window(packet)
-                    if not check_ack(waiting, pkt_ack):
-                        if state and pkt_ack == start_seq:
-                            state.cc.on_dup_ack()
-                        continue
-                    with raw.connections_lock:
-                        current = raw.connections[client_key]
-                        if current.waiting == waiting:
-                            if attempt == 1:
-                                current = update_timeout(current, time.monotonic() - sent_at)
-                            raw.connections[client_key] = current._replace(waiting=None, last_activity=time.time())
-                    if state:
-                        state.cc.on_new_ack(time.time())
-                    return bytes_sent
-            except queue.Empty:
-                pass
-            if state:
-                state.cc.on_timeout()
-        return -1
-    except Exception as exc:
-        print("[Reliability] send_reliable error: {}".format(exc))
-        return -1
+                return send_with_window(raw, sock, key, state, payload)
+            except OSError:
+                raw.discard_connection(key, state)
+                return -1
+    finally:
+        state.send_lock.release()
 
 
-def send_reliable(s, conn_info, payload):
-    if not payload or len(payload) <= MAX_SEGMENT_SIZE:
-        return _send_segment_reliable(s, conn_info, payload)
+def send_with_window(raw, sock, key, state, payload):
+    sent = 0
+    probe_at = None
+    probe_interval = None
+    probe_seq = None
 
-    total_sent = 0
-    for offset in range(0, len(payload), MAX_SEGMENT_SIZE):
-        chunk = payload[offset:offset + MAX_SEGMENT_SIZE]
-        sent = _send_segment_reliable(s, conn_info, chunk)
-        if sent < 0:
+    while True:
+        session = raw.connection_session(key, state)
+        if session is None:
             return -1
-        total_sent += sent
-    return total_sent
+        if sent == len(payload) and not state.pending:
+            return sent
+
+        now = time.monotonic()
+        if state.peer_rwnd == 0:
+            if probe_at is None:
+                probe_interval = max(session.rto, MIN_RTO)
+                probe_at = now + probe_interval
+            if now >= probe_at:
+                if state.pending:
+                    first = state.pending[0]
+                    transmit(raw, sock, session, state, first.seq, first.payload[:1])
+                    first.sent_at = None
+                    probe_seq = first.seq
+                else:
+                    probe_seq = session.server_seq
+                    send_new_data(raw, sock, key, session, state, payload[sent:sent + 1], probe=True)
+                    sent += 1
+                probe_interval = min(2 * probe_interval, MAX_RTO)
+                probe_at = now + probe_interval
+            raw.read_connection_packet(sock, key, state, probe_at - now)
+            continue
+
+        if probe_at is not None and state.pending:
+            first = state.pending[0]
+            if first.seq == probe_seq:
+                transmit(raw, sock, session, state, first.seq, first.payload[:1])
+            state.retransmit_at = now + max(session.rto, MIN_RTO)
+        probe_at = None
+        probe_seq = None
+        if state.pending and now >= state.retransmit_at:
+            first = state.pending[0]
+            if first.attempts >= MAX_ATTEMPTS:
+                raw.discard_connection(key, state)
+                return -1
+            state.cc.on_timeout()
+            transmit(raw, sock, session, state, first.seq, first.payload)
+            first.sent_at = None
+            first.attempts += 1
+            session = session._replace(rto=min(2 * max(session.rto, MIN_RTO), MAX_RTO))
+            raw.store_connection(key, state, session)
+            state.retransmit_at = now + session.rto
+
+        oldest_seq = state.pending[0].seq if state.pending else session.server_seq
+        in_flight = (session.server_seq - oldest_seq) % SEQ_MOD
+        available = state.usable_window(in_flight, 0)
+        while available and sent < len(payload):
+            size = min(MAX_SEGMENT_SIZE, available, len(payload) - sent)
+            session = send_new_data(raw, sock, key, session, state, payload[sent:sent + size])
+            sent += size
+            available -= size
+
+        raw.read_connection_packet(sock, key, state, state.retransmit_at - time.monotonic())

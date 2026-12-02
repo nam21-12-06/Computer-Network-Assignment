@@ -1,4 +1,5 @@
 import threading
+from collections import deque
 
 from .flow_control import ReceiveBuffer, MAX_WINDOW, usable_window
 from .congestion_control import CubicCC, MSS
@@ -11,6 +12,13 @@ class TcpControlState:
         self.cc = CubicCC(mss)
         self.peer_rwnd = peer_rwnd
         self.lock = threading.Lock()
+        self.changed = threading.Condition(self.lock)
+        self.send_lock = threading.Lock()
+        self.reading_packet = False
+        self.pending = deque()
+        self.last_window_update = None
+        self.retransmit_at = None
+        self.peer_finished = False
 
     def usable_window(self, last_byte_sent, last_byte_acked):
         return usable_window(last_byte_sent, last_byte_acked, self.cc.cwnd, self.peer_rwnd)
