@@ -206,9 +206,9 @@ class HybridPeerApp:
         except TrackerClientError:
             LOGGER.warning("Initial tracker refresh failed", exc_info=True)
 
-    async def login(self, username: str, password: str, mode: str = "json") -> dict:
+    async def login(self, username: str, password: str) -> dict:
         """Authenticate against Tracker Server, then start and register this PeerNode."""
-        result = await self.tracker_client.login(username, password, mode=mode)
+        result = await self.tracker_client.login(username, password)
         resolved_user = result.get("username") or username
         if self.started and resolved_user != self.user_id:
             await self.stop()

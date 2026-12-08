@@ -11,13 +11,14 @@ Run:
 """
 
 import asyncio
+import base64
 import json
 import threading
 import unittest
 
 from tests.core_suite.helpers import dispatch_http_tracker  # noqa: E402
 
-from apps import auth, authentication, tracker_app
+from apps import authentication, tracker_app
 from apps.peer import PeerNode
 from apps.tracker import TrackerService
 from modules.transport_control.tcp_state import create_tcp_state, drop_tcp_state
@@ -27,16 +28,18 @@ class TestReq5Concurrency(unittest.TestCase):
     """Tests for concurrent client handling, simultaneous P2P dial, and lock safety."""
 
     def setUp(self):
+        self._prev_users = authentication.USERS.copy()
+        authentication.USERS.update({"u{}".format(i): "pw" for i in range(10)})
         self._prev_req = tracker_app.REQUIRE_AUTH
         self._prev_svc = tracker_app.tracker
         tracker_app.REQUIRE_AUTH = True
         tracker_app.tracker = TrackerService()
-        with auth._AUTH_LOCK:
-            auth._ACTIVE_SESSIONS.clear()
         with authentication._lock:
             authentication._sessions.clear()
 
     def tearDown(self):
+        authentication.USERS.clear()
+        authentication.USERS.update(self._prev_users)
         tracker_app.REQUIRE_AUTH = self._prev_req
         tracker_app.tracker = self._prev_svc
 
@@ -49,9 +52,9 @@ class TestReq5Concurrency(unittest.TestCase):
             try:
                 user = "u{}".format(idx)
                 peer_id = "peer-{}".format(idx)
-                creds = json.dumps({"username": user, "password": "pw"})
+                creds = base64.b64encode((user + ":pw").encode()).decode()
                 code, hdrs, _ = dispatch_http_tracker(
-                    "POST /login HTTP/1.1\r\nHost: localhost\r\n\r\n{}".format(creds)
+                    "POST /login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic {}\r\n\r\n".format(creds)
                 )
                 if code != 200:
                     errors.append(("login", idx, code))

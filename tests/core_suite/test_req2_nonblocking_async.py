@@ -22,7 +22,7 @@ from tests.core_suite.helpers import (  # noqa: E402
     http_request,
 )
 
-from apps import auth, authentication, tracker_app
+from apps import authentication, tracker_app
 from apps.peer_modules.messaging_bridge import HybridPeerApp
 from apps.peer_modules.web_ui import PeerWebUIServer
 from apps.tracker import TrackerService
@@ -38,16 +38,18 @@ class TestReq2NonBlockingAsync(unittest.TestCase):
     """Tests for non-blocking asyncio daemons, client UI polling & stdlib-only backend."""
 
     def setUp(self):
+        self._prev_users = authentication.USERS.copy()
+        authentication.USERS.update({"alice": "123", "bob": "123"})
         self._prev_req = tracker_app.REQUIRE_AUTH
         self._prev_svc = tracker_app.tracker
         tracker_app.REQUIRE_AUTH = True
         tracker_app.tracker = TrackerService()
-        with auth._AUTH_LOCK:
-            auth._ACTIVE_SESSIONS.clear()
         with authentication._lock:
             authentication._sessions.clear()
 
     def tearDown(self):
+        authentication.USERS.clear()
+        authentication.USERS.update(self._prev_users)
         tracker_app.REQUIRE_AUTH = self._prev_req
         tracker_app.tracker = self._prev_svc
 
@@ -77,7 +79,7 @@ class TestReq2NonBlockingAsync(unittest.TestCase):
             ui_base = "http://127.0.0.1:{}".format(ui.port)
             loop = asyncio.get_event_loop()
             try:
-                await bob.login("bob", "123", mode="json")
+                await bob.login("bob", "123")
 
                 # Serve client-side HTML/JS SPA
                 st, _, html = await loop.run_in_executor(None, http_request, ui_base + "/chat")

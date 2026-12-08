@@ -17,6 +17,8 @@ import subprocess
 import sys
 import threading
 import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from tests.core_suite.helpers import FakeTcpConn, ROOT_DIR  # noqa: E402
 
@@ -42,6 +44,10 @@ class TestReq3ClientServerProcesses(unittest.TestCase):
             ready = tracker_proc.stdout.readline().strip()
             self.assertTrue(ready.startswith("TRACKER_READY"), ready)
             tracker_url = "http://127.0.0.1:" + ready.split()[-1]
+            request = Request(tracker_url + "/tracker/peers", data=b"{}", method="POST")
+            with self.assertRaises(HTTPError) as denied:
+                urlopen(request, timeout=5)
+            self.assertEqual(denied.exception.code, 401)
 
             receiver = subprocess.Popen(
                 [sys.executable, "tests/peer_worker.py", tracker_url, "receiver"],

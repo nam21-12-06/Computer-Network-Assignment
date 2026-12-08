@@ -86,12 +86,11 @@ class PeerWebUIServer:
             data = self._parse_json(req.body or "")
             username = str(data.get("username", "")).strip()
             password = str(data.get("password", ""))
-            mode = str(data.get("mode", "json")).strip().lower()
             if not username or not password:
                 return build_json_response(
                     400, "Bad Request", {"error": "Username and password are required."}
                 )
-            res = await self.app.login(username, password, mode=mode)
+            res = await self.app.login(username, password)
             return build_json_response(200, "OK", res)
 
         if method == "POST" and path == "/api/logout":

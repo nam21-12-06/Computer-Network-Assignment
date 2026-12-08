@@ -66,15 +66,13 @@ class TrackerClient:
             None, partial(self._post, path, payload, extra_headers)
         )
 
-    async def login(self, username: str, password: str, mode: str = "json") -> dict:
-        """Authenticate against the tracker using JSON or HTTP Basic Auth."""
-        if mode == "basic":
-            raw = "{}:{}".format(username, password).encode("utf-8")
-            token = base64.b64encode(raw).decode("ascii")
-            return await self.post(
-                "/login", None, extra_headers={"Authorization": "Basic " + token}
-            )
-        return await self.post("/login", {"username": username, "password": password})
+    async def login(self, username: str, password: str) -> dict:
+        """Authenticate against the tracker using HTTP Basic Auth."""
+        raw = "{}:{}".format(username, password).encode("utf-8")
+        token = base64.b64encode(raw).decode("ascii")
+        return await self.post(
+            "/login", None, extra_headers={"Authorization": "Basic " + token}
+        )
 
     async def logout(self) -> dict:
         """Revoke the active tracker session and clear the stored cookie."""

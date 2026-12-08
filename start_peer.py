@@ -6,6 +6,7 @@ The apps.peer module also provides a direct Python API for UI and messaging modu
 
 import argparse
 import asyncio
+import getpass
 import logging
 
 from apps.peer import PeerNode, TrackerClient
@@ -29,15 +30,12 @@ async def run_hybrid_ui(args):
     await ui_server.start()
     try:
         if args.password:
-            await app.login(args.user_id, args.password, mode=args.auth_mode)
+            await app.login(args.user_id, args.password)
             for peer_id in args.connect:
                 await app.connect_peer(peer_id)
                 print(f"Connected to {peer_id}", flush=True)
         elif args.auto_start:
-            await app.start()
-            for peer_id in args.connect:
-                await app.connect_peer(peer_id)
-                print(f"Connected to {peer_id}", flush=True)
+            raise ValueError("--auto-start requires --password for tracker authentication")
         print(
             f"Peer UI {args.peer_id} running at http://{args.ui_host}:{ui_server.port}/chat "
             f"(P2P port={app.listen_port}, tracker={args.tracker})",
@@ -54,11 +52,14 @@ async def run(args):
     if args.ui_port is not None:
         await run_hybrid_ui(args)
         return
-    node = PeerNode(args.peer_id, args.user_id, TrackerClient(args.tracker),
+    tracker = TrackerClient(args.tracker)
+    password = args.password if args.password is not None else getpass.getpass("Tracker password: ")
+    await tracker.login(args.user_id, password)
+    node = PeerNode(args.peer_id, args.user_id, tracker,
                     args.listen_ip, args.listen_port, advertised_ip=args.advertised_ip)
-    await node.start()
-    print(f"Peer {node.peer_id} listening on port {node.listen_port}", flush=True)
     try:
+        await node.start()
+        print(f"Peer {node.peer_id} listening on port {node.listen_port}", flush=True)
         for peer_id in args.connect:
             await node.connect_peer(peer_id)
             print(f"Connected to {peer_id}", flush=True)
@@ -67,6 +68,7 @@ async def run(args):
             print(f"Received from {peer_id}: {frame}", flush=True)
     finally:
         await node.close()
+        await tracker.logout()
 
 
 def main():
@@ -94,11 +96,10 @@ def main():
         help="SQLite file path for message storage (default: :memory:)",
     )
     parser.add_argument(
-        "--password", default=None, help="Auto-login to Tracker when starting the UI"
+        "--password", default=None, help="Tracker password (terminal prompts if omitted)"
     )
-    parser.add_argument("--auth-mode", choices=("json", "basic"), default="json")
     parser.add_argument(
-        "--auto-start", action="store_true", help="Start PeerNode immediately without login"
+        "--auto-start", action="store_true", help="Start UI peer immediately; requires --password"
     )
     logging.basicConfig(level=logging.INFO)
     loop = asyncio.new_event_loop()

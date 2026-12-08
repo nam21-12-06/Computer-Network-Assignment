@@ -114,8 +114,6 @@
     .auth-card h2 { font-size: 20px; }
     .auth-card p { font-size: 13px; color: var(--muted); }
     .field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
-    .auth-mode { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
-    .auth-mode label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 
     #app-view { flex: 1; display: none; min-height: 0; }
     .sidebar {
@@ -286,10 +284,6 @@
       <div class="field">
         <label for="login-pass">Password</label>
         <input id="login-pass" type="password" placeholder="e.g. 123 or password" required>
-      </div>
-      <div class="auth-mode">
-        <label><input type="radio" name="auth-mode" value="json" checked> JSON Login</label>
-        <label><input type="radio" name="auth-mode" value="basic"> Basic Auth (user1/password)</label>
       </div>
       <button type="submit">Sign In</button>
       <div id="auth-msg" style="font-size:13px;color:var(--err);"></div>
@@ -740,25 +734,18 @@
       $('auth-msg').textContent = '';
       const username = $('login-user').value.trim();
       const password = $('login-pass').value;
-      const mode = document.querySelector('input[name="auth-mode"]:checked').value;
 
       let res;
       if (state.hybrid) {
         res = await api('/api/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password, mode })
+          body: JSON.stringify({ username, password })
         });
-      } else if (mode === 'basic') {
+      } else {
         const bytes = new TextEncoder().encode(`${username}:${password}`);
         const encoded = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
         res = await api('/login', { method: 'POST', headers: { Authorization: `Basic ${encoded}` } });
-      } else {
-        res = await api('/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
-        });
       }
 
       $('login-pass').value = '';

@@ -20,12 +20,12 @@ def main() -> None:
     parser.add_argument(
         "--require-auth",
         action="store_true",
-        help="Require authenticated session_id cookie on tracker and channel routes",
+        help="Require authentication (enabled by default)",
     )
     args = parser.parse_args()
     import apps.tracker_app as tracker_app_module
 
-    tracker_app_module.REQUIRE_AUTH = bool(args.require_auth)
+    tracker_app_module.REQUIRE_AUTH = True
     if args.transport == "raw":
         is_localhost = (
             args.server_ip in ("127.0.0.1", "::1", "localhost")

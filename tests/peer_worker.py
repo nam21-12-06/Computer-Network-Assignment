@@ -6,7 +6,10 @@ from apps.peer import PeerNode, TrackerClient
 
 async def run():
     address = sys.argv[3] if len(sys.argv) > 3 else None
-    node = PeerNode(sys.argv[2], sys.argv[2], TrackerClient(sys.argv[1]),
+    tracker = TrackerClient(sys.argv[1])
+    username = "alice" if sys.argv[2] == "sender" else "bob"
+    await tracker.login(username, "123")
+    node = PeerNode(sys.argv[2], username, tracker,
                     "0.0.0.0", 0, advertised_ip=address)
     await node.start()
     print("READY", flush=True)
@@ -24,6 +27,7 @@ async def run():
         print("PASS", flush=True)
     finally:
         await node.close()
+        await tracker.logout()
 
 
 loop = asyncio.new_event_loop()

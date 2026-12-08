@@ -13,6 +13,7 @@ Run:
 """
 
 import asyncio
+import base64
 import compileall
 import json
 import os
@@ -29,7 +30,7 @@ from tests.core_suite.helpers import (  # noqa: E402
     dispatch_http_tracker,
 )
 
-from apps import auth, authentication, tracker_app
+from apps import authentication, tracker_app
 from apps.peer import PeerNode
 from apps.tracker import TrackerError, TrackerService
 from apps.tracker_modules.server import TrackerServer
@@ -42,16 +43,18 @@ class TestReq6ErrorHandling(unittest.TestCase):
     """Tests for HTTP/REST error responses, transport/P2P fault tolerance & code QA."""
 
     def setUp(self):
+        self._prev_users = authentication.USERS.copy()
+        authentication.USERS.update({"errtest": "pw", "otheruser": "pw"})
         self._prev_req = tracker_app.REQUIRE_AUTH
         self._prev_svc = tracker_app.tracker
         tracker_app.REQUIRE_AUTH = True
         tracker_app.tracker = TrackerService()
-        with auth._AUTH_LOCK:
-            auth._ACTIVE_SESSIONS.clear()
         with authentication._lock:
             authentication._sessions.clear()
 
     def tearDown(self):
+        authentication.USERS.clear()
+        authentication.USERS.update(self._prev_users)
         tracker_app.REQUIRE_AUTH = self._prev_req
         tracker_app.tracker = self._prev_svc
 
@@ -81,11 +84,12 @@ class TestReq6ErrorHandling(unittest.TestCase):
         self.assertEqual(code, 401)
         self.assertIn("Basic realm=", unauth_hdrs.get("www-authenticate", ""))
         code, _, _ = dispatch_http_tracker('POST /login HTTP/1.1\r\nHost: localhost\r\n\r\n{"username":"a"}')
-        self.assertEqual(code, 400)
+        self.assertEqual(code, 401)
 
         # Obtain valid session cookie for remaining status-code checks
         code, hdrs, _ = dispatch_http_tracker(
-            'POST /login HTTP/1.1\r\nHost: localhost\r\n\r\n{"username":"errtest","password":"pw"}'
+            'POST /login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic {}\r\n\r\n'.format(
+                base64.b64encode(b"errtest:pw").decode())
         )
         self.assertEqual(code, 200)
         self.assertEqual(hdrs.get("cache-control"), "no-store")
@@ -121,7 +125,8 @@ class TestReq6ErrorHandling(unittest.TestCase):
         self.assertEqual(code, 404)
 
         code, hdrs2, _ = dispatch_http_tracker(
-            'POST /login HTTP/1.1\r\nHost: localhost\r\n\r\n{"username":"otheruser","password":"pw"}'
+            'POST /login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic {}\r\n\r\n'.format(
+                base64.b64encode(b"otheruser:pw").decode())
         )
         self.assertEqual(code, 200)
         cookie2 = hdrs2["set-cookie"].split(";", 1)[0]

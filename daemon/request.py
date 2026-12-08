@@ -18,7 +18,7 @@ This module provides a Request object to manage and persist
 request settings (cookies, auth, proxies).
 """
 from .dictionary import CaseInsensitiveDict
-from http.cookies import CookieError, SimpleCookie
+from .http_protocol import extract_cookies
 
 class Request():
     """Represent a parsed HTTP request with headers, cookies, body, and route hook.
@@ -128,13 +128,7 @@ class Request():
         if self.hook is not None:
             print("[Request] Routing METHOD {} path {}".format(self.method, route_path))
 
-        cookies = self.headers.get('cookie', '')
-        parsed_cookies = SimpleCookie()
-        try:
-            parsed_cookies.load(cookies)
-        except CookieError:
-            parsed_cookies = SimpleCookie()
-        self.cookies = {key: morsel.value for key, morsel in parsed_cookies.items()}
+        self.cookies = extract_cookies(self.headers)
 
         return
 

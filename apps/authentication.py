@@ -1,4 +1,4 @@
-"""HTTP Basic Authentication (RFC 7235) and expiring session token store."""
+"""HTTP Basic authentication and expiring session token storage."""
 
 import base64
 import binascii
@@ -6,11 +6,23 @@ import secrets
 import threading
 import time
 
+from daemon.http_protocol import extract_cookies
+
 # Demonstration account registry
-USERS = {"user1": "password"}
+USERS = {"user1": "password", "alice": "123", "bob": "123"}
 SESSION_LIFETIME = 3600
 _sessions = {}
 _lock = threading.Lock()
+
+
+def verify_credentials(username, password):
+    """Validate credentials against the configured demonstration accounts."""
+    if not isinstance(username, str) or not isinstance(password, str):
+        return False
+    expected = USERS.get(username)
+    return expected is not None and secrets.compare_digest(
+        password.encode("utf-8"), expected.encode("utf-8")
+    )
 
 
 def authenticate(header):
@@ -23,9 +35,7 @@ def authenticate(header):
         username, password = decoded.split(":", 1)
     except (AttributeError, ValueError, UnicodeDecodeError, binascii.Error):
         return None
-    expected = USERS.get(username)
-    if expected is not None and secrets.compare_digest(
-            password.encode("utf-8"), expected.encode("utf-8")):
+    if verify_credentials(username, password):
         return username
     return None
 
@@ -53,6 +63,12 @@ def session_user(token):
             del _sessions[token]
             return None
         return username
+
+
+def authenticate_session(headers):
+    """Return the username associated with the request's session cookie."""
+    token = extract_cookies(headers).get("session_id")
+    return session_user(token)
 
 
 def delete_session(token):

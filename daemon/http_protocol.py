@@ -101,7 +101,7 @@ def extract_header_value(headers, target_name):
 
 
 def extract_cookies(headers):
-    """Parse the HTTP Cookie header (RFC 6265) into a key-value dict."""
+    """Extract cookie pairs from an HTTP Cookie header."""
     cookie_header = extract_header_value(headers, "Cookie")
     if not cookie_header:
         return {}
@@ -111,7 +111,12 @@ def extract_cookies(headers):
         pair = pair.strip()
         if "=" in pair:
             key, val = pair.split("=", 1)
-            cookies[key.strip()] = val.strip()
+            key, val = key.strip(), val.strip()
+            if not key:
+                continue
+            if len(val) >= 2 and val.startswith('"') and val.endswith('"'):
+                val = val[1:-1]
+            cookies[key] = val
     return cookies
 
 
