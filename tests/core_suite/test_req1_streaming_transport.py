@@ -193,7 +193,10 @@ class TestReq1StreamingTransport(unittest.TestCase):
         sent, closed = [], []
         adapter = HttpAdapter("192.168.56.10", 2027, None, ("192.168.56.20", 51000), tracker_app.app.routes)
         adapter.conn_info = conn_info
-        raw_req = b'POST /login HTTP/1.1\r\nHost: 192.168.56.10\r\nAuthorization: Basic dXNlcjE6cGFzc3dvcmQ=\r\n\r\n'
+        raw_req = (
+            b'POST /login HTTP/1.1\r\nHost: 192.168.56.10\r\n'
+            b'Authorization: Basic dXNlcjE6cGFzc3dvcmQ=\r\n\r\n'
+        )
         with patch("daemon.httpadapter.run_conn_recv", return_value=raw_req), \
              patch("daemon.httpadapter.run_conn_send", side_effect=lambda s, c, d: sent.append(d)), \
              patch("daemon.httpadapter.close_connection", side_effect=lambda s, c: closed.append(True)), \

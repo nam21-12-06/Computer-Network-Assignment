@@ -88,8 +88,10 @@ class TestReq6ErrorHandling(unittest.TestCase):
 
         # Obtain valid session cookie for remaining status-code checks
         code, hdrs, _ = dispatch_http_tracker(
-            'POST /login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic {}\r\n\r\n'.format(
-                base64.b64encode(b"errtest:pw").decode())
+            'POST /login HTTP/1.1\r\nHost: localhost\r\n'
+            'Authorization: Basic {}\r\n\r\n'.format(
+                base64.b64encode(b"errtest:pw").decode()
+            )
         )
         self.assertEqual(code, 200)
         self.assertEqual(hdrs.get("cache-control"), "no-store")
@@ -125,8 +127,10 @@ class TestReq6ErrorHandling(unittest.TestCase):
         self.assertEqual(code, 404)
 
         code, hdrs2, _ = dispatch_http_tracker(
-            'POST /login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic {}\r\n\r\n'.format(
-                base64.b64encode(b"otheruser:pw").decode())
+            'POST /login HTTP/1.1\r\nHost: localhost\r\n'
+            'Authorization: Basic {}\r\n\r\n'.format(
+                base64.b64encode(b"otheruser:pw").decode()
+            )
         )
         self.assertEqual(code, 200)
         cookie2 = hdrs2["set-cookie"].split(";", 1)[0]

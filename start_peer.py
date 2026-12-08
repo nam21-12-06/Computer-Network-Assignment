@@ -35,7 +35,9 @@ async def run_hybrid_ui(args):
                 await app.connect_peer(peer_id)
                 print(f"Connected to {peer_id}", flush=True)
         elif args.auto_start:
-            raise ValueError("--auto-start requires --password for tracker authentication")
+            raise ValueError(
+                "--auto-start requires --password for tracker authentication"
+            )
         print(
             f"Peer UI {args.peer_id} running at http://{args.ui_host}:{ui_server.port}/chat "
             f"(P2P port={app.listen_port}, tracker={args.tracker})",
@@ -53,13 +55,21 @@ async def run(args):
         await run_hybrid_ui(args)
         return
     tracker = TrackerClient(args.tracker)
-    password = args.password if args.password is not None else getpass.getpass("Tracker password: ")
+    password = (
+        args.password if args.password is not None
+        else getpass.getpass("Tracker password: ")
+    )
     await tracker.login(args.user_id, password)
-    node = PeerNode(args.peer_id, args.user_id, tracker,
-                    args.listen_ip, args.listen_port, advertised_ip=args.advertised_ip)
+    node = PeerNode(
+        args.peer_id, args.user_id, tracker, args.listen_ip, args.listen_port,
+        advertised_ip=args.advertised_ip,
+    )
     try:
         await node.start()
-        print(f"Peer {node.peer_id} listening on port {node.listen_port}", flush=True)
+        print(
+            f"Peer {node.peer_id} listening on port {node.listen_port}",
+            flush=True,
+        )
         for peer_id in args.connect:
             await node.connect_peer(peer_id)
             print(f"Connected to {peer_id}", flush=True)
@@ -96,10 +106,12 @@ def main():
         help="SQLite file path for message storage (default: :memory:)",
     )
     parser.add_argument(
-        "--password", default=None, help="Tracker password (terminal prompts if omitted)"
+        "--password", default=None,
+        help="Tracker password (terminal prompts if omitted)",
     )
     parser.add_argument(
-        "--auto-start", action="store_true", help="Start UI peer immediately; requires --password"
+        "--auto-start", action="store_true",
+        help="Start UI peer immediately; requires --password",
     )
     logging.basicConfig(level=logging.INFO)
     loop = asyncio.new_event_loop()

@@ -48,7 +48,7 @@ class TestReq4ProtocolApis(unittest.TestCase):
         tracker_app.tracker = self._prev_svc
 
     def test_quoted_cookie_is_used_for_authentication_and_logout(self):
-        """Parse a quoted session cookie consistently for tracker routes and logout."""
+        """Use a quoted session cookie for tracker requests and logout."""
         code, headers, _ = dispatch_http_tracker(
             'POST /login HTTP/1.1\r\nHost: localhost\r\n'
             'Authorization: Basic dXNlcjE6cGFzc3dvcmQ=\r\n\r\n'
@@ -56,7 +56,11 @@ class TestReq4ProtocolApis(unittest.TestCase):
         self.assertEqual(code, 200)
         token = headers["set-cookie"].split(";", 1)[0].split("=", 1)[1]
         cookie = 'other=value; session_id="{}"'.format(token)
-        request = "POST /tracker/peers HTTP/1.1\r\nCookie: {}\r\n\r\n{{}}".format(cookie)
+        request = (
+            "POST /tracker/peers HTTP/1.1\r\nCookie: {}\r\n\r\n{{}}".format(
+                cookie
+            )
+        )
         self.assertEqual(dispatch_http_tracker(request)[0], 200)
         logout = "POST /logout HTTP/1.1\r\nCookie: {}\r\n\r\n".format(cookie)
         self.assertEqual(dispatch_http_tracker(logout)[0], 200)
@@ -68,14 +72,24 @@ class TestReq4ProtocolApis(unittest.TestCase):
             "POST /login HTTP/1.1\r\n"
             "Authorization: Basic YWxpY2U6MTIz\r\n\r\n"
         )
-        with patch.object(authentication.time, "monotonic", return_value=100.0):
+        with patch.object(
+            authentication.time, "monotonic", return_value=100.0
+        ):
             status, headers, _ = dispatch_http_tracker(login)
         self.assertEqual(status, 200)
         cookie = headers["set-cookie"].split(";", 1)[0]
-        request = "POST /tracker/peers HTTP/1.1\r\nCookie: {}\r\n\r\n{{}}".format(cookie)
-        with patch.object(authentication.time, "monotonic", return_value=3699.0):
+        request = (
+            "POST /tracker/peers HTTP/1.1\r\nCookie: {}\r\n\r\n{{}}".format(
+                cookie
+            )
+        )
+        with patch.object(
+            authentication.time, "monotonic", return_value=3699.0
+        ):
             self.assertEqual(dispatch_http_tracker(request)[0], 200)
-        with patch.object(authentication.time, "monotonic", return_value=3700.0):
+        with patch.object(
+            authentication.time, "monotonic", return_value=3700.0
+        ):
             status, headers, _ = dispatch_http_tracker(request)
         self.assertEqual(status, 401)
         self.assertIn("Basic", headers.get("www-authenticate", ""))
@@ -83,10 +97,12 @@ class TestReq4ProtocolApis(unittest.TestCase):
     def test_switch_account_requires_logout_with_existing_cookie(self):
         """Record the current behavior when a different account logs in."""
         def login(username, cookie=""):
-            credentials = base64.b64encode((username + ":123").encode()).decode()
+            credentials = base64.b64encode(
+                (username + ":123").encode()
+            ).decode()
             return dispatch_http_tracker(
-                "POST /login HTTP/1.1\r\nAuthorization: Basic {}\r\nCookie: {}\r\n\r\n"
-                .format(credentials, cookie)
+                ("POST /login HTTP/1.1\r\nAuthorization: Basic {}\r\n"
+                 "Cookie: {}\r\n\r\n").format(credentials, cookie)
             )
 
         status, headers, _ = login("alice")
@@ -102,7 +118,9 @@ class TestReq4ProtocolApis(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         status, _, _ = dispatch_http_tracker(
-            "POST /tracker/peers HTTP/1.1\r\nCookie: {}\r\n\r\n{{}}".format(alice_cookie)
+            "POST /tracker/peers HTTP/1.1\r\nCookie: {}\r\n\r\n{{}}".format(
+                alice_cookie
+            )
         )
         self.assertEqual(status, 401)
         status, headers, body = login("bob", alice_cookie)
@@ -110,26 +128,30 @@ class TestReq4ProtocolApis(unittest.TestCase):
         self.assertEqual(json.loads(body)["username"], "bob")
         self.assertIn("set-cookie", headers)
 
-    def test_peer_ownership_is_enforced_across_tracker_and_channel_routes(self):
-        """Reject another user's peer ID without changing the victim's state."""
+    def test_peer_ownership_for_tracker_and_channel_routes(self):
+        """Reject another user's peer ID without changing their state."""
         def post(path, cookie, body):
             return dispatch_http_tracker(
-                "POST {} HTTP/1.1\r\nHost: localhost\r\nCookie: {}\r\n\r\n{}".format(
-                    path, cookie, json.dumps(body)
-                )
+                ("POST {} HTTP/1.1\r\nHost: localhost\r\n"
+                 "Cookie: {}\r\n\r\n{}").format(path, cookie, json.dumps(body))
             )
 
         cookies = {}
         for name in ("alice", "bob"):
-            credentials = base64.b64encode((name + ":123").encode()).decode()
+            credentials = base64.b64encode(
+                (name + ":123").encode()
+            ).decode()
             status, headers, _ = dispatch_http_tracker(
-                "POST /login HTTP/1.1\r\nAuthorization: Basic {}\r\n\r\n".format(credentials)
+                "POST /login HTTP/1.1\r\nAuthorization: Basic {}\r\n\r\n"
+                .format(credentials)
             )
             self.assertEqual(status, 200)
             cookies[name] = headers["set-cookie"].split(";", 1)[0]
             status, _, _ = post("/tracker/register", cookies[name], {
-                "peer_id": "peer-" + name, "user_id": name,
-                "advertised_ip": "127.0.0.1", "listen_port": 9100 if name == "alice" else 9101,
+                "peer_id": "peer-" + name,
+                "user_id": name,
+                "advertised_ip": "127.0.0.1",
+                "listen_port": 9100 if name == "alice" else 9101,
             })
             self.assertEqual(status, 201)
 
@@ -138,7 +160,9 @@ class TestReq4ProtocolApis(unittest.TestCase):
         })
         self.assertEqual(status, 201)
         channel_id = json.loads(body)["channel"]["channel_id"]
-        self.assertEqual(post("/tracker/heartbeat", "", {"peer_id": "peer-bob"})[0], 401)
+        self.assertEqual(
+            post("/tracker/heartbeat", "", {"peer_id": "peer-bob"})[0], 401
+        )
         self.assertEqual(post("/tracker/heartbeat", cookies["alice"], {
             "peer_id": "peer-alice",
         })[0], 200)
@@ -150,23 +174,36 @@ class TestReq4ProtocolApis(unittest.TestCase):
             "peer_id": "peer-alice-2",
         })[0], 200)
         attacks = [
-            ("/tracker/heartbeat", {"peer_id": "peer-bob", "listen_port": 9999}),
+            ("/tracker/heartbeat", {
+                "peer_id": "peer-bob", "listen_port": 9999,
+            }),
             ("/tracker/disconnect", {"peer_id": "peer-bob"}),
-            ("/tracker/connect-peer", {"peer_id": "peer-bob", "target_peer_id": "peer-alice"}),
+            ("/tracker/connect-peer", {
+                "peer_id": "peer-bob", "target_peer_id": "peer-alice",
+            }),
             ("/tracker/peers", {"peer_id": "peer-bob"}),
             ("/channels/create", {"peer_id": "peer-bob", "name": "forged"}),
-            ("/channels/join", {"peer_id": "peer-bob", "channel_id": channel_id}),
-            ("/channels/leave", {"peer_id": "peer-bob", "channel_id": channel_id}),
+            ("/channels/join", {
+                "peer_id": "peer-bob", "channel_id": channel_id,
+            }),
+            ("/channels/leave", {
+                "peer_id": "peer-bob", "channel_id": channel_id,
+            }),
             ("/channels/mine", {"peer_id": "peer-bob"}),
             ("/channels/list", {"peer_id": "peer-bob"}),
         ]
         for path, payload in attacks:
             with self.subTest(path=path):
                 self.assertEqual(post(path, cookies["alice"], payload)[0], 403)
-        status, _, body = post("/tracker/heartbeat", cookies["bob"], {"peer_id": "peer-bob"})
+        status, _, body = post(
+            "/tracker/heartbeat", cookies["bob"], {"peer_id": "peer-bob"}
+        )
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["peer"]["listen_port"], 9101)
-        self.assertEqual(post("/channels/mine", cookies["bob"], {"peer_id": "peer-bob"})[0], 200)
+        self.assertEqual(
+            post("/channels/mine", cookies["bob"], {"peer_id": "peer-bob"})[0],
+            200,
+        )
         self.assertEqual(post("/channels/leave", cookies["bob"], {
             "peer_id": "peer-bob", "channel_id": channel_id,
         })[0], 200)
@@ -179,8 +216,10 @@ class TestReq4ProtocolApis(unittest.TestCase):
         )
         self.assertEqual(code, 401)
         code, _, _ = dispatch_http_tracker(
-            'POST /login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic {}\r\n\r\n'.format(
-                base64.b64encode(b"bob:wrong").decode())
+            'POST /login HTTP/1.1\r\nHost: localhost\r\n'
+            'Authorization: Basic {}\r\n\r\n'.format(
+                base64.b64encode(b"bob:wrong").decode()
+            )
         )
         self.assertEqual(code, 401)
         # 1. POST /login via HTTP Basic Auth -> 200 + Set-Cookie
@@ -194,8 +233,10 @@ class TestReq4ProtocolApis(unittest.TestCase):
 
         # 2. Another user logs in via Basic Auth.
         code, hdrs_b, _ = dispatch_http_tracker(
-            'POST /login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic {}\r\n\r\n'.format(
-                base64.b64encode(b"bob:123").decode())
+            'POST /login HTTP/1.1\r\nHost: localhost\r\n'
+            'Authorization: Basic {}\r\n\r\n'.format(
+                base64.b64encode(b"bob:123").decode()
+            )
         )
         self.assertEqual(code, 200)
         self.assertIn("session_id=", hdrs_b.get("set-cookie", ""))
@@ -282,7 +323,7 @@ class TestReq4ProtocolApis(unittest.TestCase):
         self.assertEqual(code, 200)
 
     def test_4b_hybrid_p2p_protocol_channel_and_offline_sync(self):
-        """Hybrid protocol workflow with Basic Auth and direct P2P messaging."""
+        """Test Basic Auth and direct P2P messaging."""
         async def wait_msg(app_inst, scope, target, text):
             deadline = asyncio.get_event_loop().time() + 3.0
             while asyncio.get_event_loop().time() < deadline:
@@ -365,7 +406,9 @@ class TestReq4ProtocolApis(unittest.TestCase):
                 # 1. Tracker unified /login & /tracker/* routes (including trailing-slash normalization)
                 st, hdrs, _ = await loop.run_in_executor(
                     None, http_request, tracker_url + "/login/", "POST", None,
-                    {"Authorization": "Basic " + base64.b64encode(b"alice:123").decode()}
+                    {"Authorization": "Basic " + base64.b64encode(
+                        b"alice:123"
+                    ).decode()}
                 )
                 self.assertEqual(st, 200)
                 cookie = hdrs["Set-Cookie"].split(";", 1)[0]

@@ -75,7 +75,10 @@ def login(headers: dict, body: object, cookies=None):
     if username is None:
         return (
             {"error": "Invalid credentials"}, 401,
-            {"WWW-Authenticate": WWW_AUTHENTICATE_HEADER, "Cache-Control": "no-store"},
+            {
+                "WWW-Authenticate": WWW_AUTHENTICATE_HEADER,
+                "Cache-Control": "no-store",
+            },
         )
     token = authentication.create_session(username)
     cookie = "session_id={}; Path=/; HttpOnly; Max-Age={}".format(
@@ -151,7 +154,9 @@ def list_peers(headers: dict, body: object) -> Tuple[dict, int]:
     try:
         user = _session_user(headers)
         data = _payload(body)
-        peers = tracker.list_active_peers(exclude_peer_id=data.get("peer_id"), user_id=user)
+        peers = tracker.list_active_peers(
+            exclude_peer_id=data.get("peer_id"), user_id=user
+        )
         return {"peers": peers}, 200
     except TrackerError as error:
         return _error_response(error)
@@ -175,7 +180,9 @@ def connect_peer(headers: dict, body: object) -> Tuple[dict, int]:
     try:
         user = _session_user(headers)
         data = _payload(body)
-        target = tracker.connect_peer(data.get("peer_id"), data.get("target_peer_id"), user_id=user)
+        target = tracker.connect_peer(
+            data.get("peer_id"), data.get("target_peer_id"), user_id=user
+        )
         return {"target": target}, 200
     except TrackerError as error:
         return _error_response(error)
@@ -199,7 +206,9 @@ def create_channel(headers: dict, body: object) -> Tuple[dict, int]:
     try:
         user = _session_user(headers)
         data = _payload(body)
-        channel = tracker.create_channel(data.get("peer_id"), data.get("name"), user_id=user)
+        channel = tracker.create_channel(
+            data.get("peer_id"), data.get("name"), user_id=user
+        )
         return {"channel": channel}, 201
     except TrackerError as error:
         return _error_response(error)
@@ -211,7 +220,9 @@ def join_channel(headers: dict, body: object) -> Tuple[dict, int]:
     try:
         user = _session_user(headers)
         data = _payload(body)
-        channel = tracker.join_channel(data.get("peer_id"), data.get("channel_id"), user_id=user)
+        channel = tracker.join_channel(
+            data.get("peer_id"), data.get("channel_id"), user_id=user
+        )
         return {"channel": channel}, 200
     except TrackerError as error:
         return _error_response(error)
@@ -223,7 +234,9 @@ def leave_channel(headers: dict, body: object) -> Tuple[dict, int]:
     try:
         user = _session_user(headers)
         data = _payload(body)
-        channel = tracker.leave_channel(data.get("peer_id"), data.get("channel_id"), user_id=user)
+        channel = tracker.leave_channel(
+            data.get("peer_id"), data.get("channel_id"), user_id=user
+        )
         return {"channel": channel}, 200
     except TrackerError as error:
         return _error_response(error)
@@ -235,7 +248,9 @@ def list_my_channels(headers: dict, body: object) -> Tuple[dict, int]:
     try:
         user = _session_user(headers)
         data = _payload(body)
-        channels = tracker.list_channels_for_peer(data.get("peer_id"), user_id=user)
+        channels = tracker.list_channels_for_peer(
+            data.get("peer_id"), user_id=user
+        )
         return {"channels": channels}, 200
     except TrackerError as error:
         return _error_response(error)

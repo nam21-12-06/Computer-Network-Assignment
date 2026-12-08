@@ -8,8 +8,10 @@ from .models import Channel, TrackerError
 class ChannelMixin:
     """Mixin implementing channel lifecycle and membership operations."""
 
-    def create_channel(self, owner_id: object, name: object, now: Optional[float] = None,
-                       user_id: Optional[str] = None) -> dict:
+    def create_channel(
+        self, owner_id: object, name: object, now: Optional[float] = None,
+        user_id: Optional[str] = None,
+    ) -> dict:
         """Create a channel and add the active owner as its first member."""
         normalized_name = self._required_text(name, "name")
         current_time = self._now(now)
@@ -40,7 +42,9 @@ class ChannelMixin:
                       user_id: Optional[str] = None) -> dict:
         """Remove a peer and transfer ownership or delete an empty channel."""
         with self._lock:
-            peer = self._require_peer_locked(peer_id, active=False, user_id=user_id)
+            peer = self._require_peer_locked(
+                peer_id, active=False, user_id=user_id
+            )
             channel = self._require_channel_locked(channel_id)
             if peer.user_id not in channel.member_ids:
                 raise TrackerError("peer is not a member of this channel", 409)
@@ -58,7 +62,9 @@ class ChannelMixin:
                                user_id: Optional[str] = None) -> List[dict]:
         """Return every channel joined by a peer, including inactive peers."""
         with self._lock:
-            peer = self._require_peer_locked(peer_id, active=False, user_id=user_id)
+            peer = self._require_peer_locked(
+                peer_id, active=False, user_id=user_id
+            )
             channels = [
                 channel.as_dict()
                 for channel in self._channels.values()
@@ -72,14 +78,21 @@ class ChannelMixin:
         with self._lock:
             peer_user_id = None
             if peer_id is not None:
-                peer = (self._require_peer_locked(peer_id, active=False, user_id=user_id)
-                        if user_id is not None else self._peers.get(str(peer_id).strip()))
+                peer = (
+                    self._require_peer_locked(
+                        peer_id, active=False, user_id=user_id
+                    )
+                    if user_id is not None
+                    else self._peers.get(str(peer_id).strip())
+                )
                 if peer is not None:
                     peer_user_id = peer.user_id
             channels = []
             for channel in self._channels.values():
                 info = channel.as_dict()
-                info["joined"] = bool(peer_user_id and peer_user_id in channel.member_ids)
+                info["joined"] = bool(
+                    peer_user_id and peer_user_id in channel.member_ids
+                )
                 channels.append(info)
         return sorted(channels, key=lambda channel: (channel["name"], channel["channel_id"]))
 

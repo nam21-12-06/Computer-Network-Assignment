@@ -54,7 +54,8 @@ class TestReq5Concurrency(unittest.TestCase):
                 peer_id = "peer-{}".format(idx)
                 creds = base64.b64encode((user + ":pw").encode()).decode()
                 code, hdrs, _ = dispatch_http_tracker(
-                    "POST /login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic {}\r\n\r\n".format(creds)
+                    "POST /login HTTP/1.1\r\nHost: localhost\r\n"
+                    "Authorization: Basic {}\r\n\r\n".format(creds)
                 )
                 if code != 200:
                     errors.append(("login", idx, code))

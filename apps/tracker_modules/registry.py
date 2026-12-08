@@ -107,7 +107,9 @@ class PeerRegistryMixin:
         """Refresh liveness and optionally refresh a peer endpoint."""
         current_time = self._now(now)
         with self._lock:
-            peer = self._require_peer_locked(peer_id, active=False, user_id=user_id)
+            peer = self._require_peer_locked(
+                peer_id, active=False, user_id=user_id
+            )
             if ip is not None:
                 peer.ip = self._valid_ip(ip)
             if listen_port is not None:
@@ -131,7 +133,9 @@ class PeerRegistryMixin:
         excluded = str(exclude_peer_id).strip() if exclude_peer_id is not None else None
         with self._lock:
             if excluded is not None and user_id is not None:
-                self._require_peer_locked(excluded, active=False, user_id=user_id)
+                self._require_peer_locked(
+                    excluded, active=False, user_id=user_id
+                )
             self._cleanup_locked(self._now(now))
             peers = [
                 peer.as_dict()
@@ -144,7 +148,9 @@ class PeerRegistryMixin:
                         user_id: Optional[str] = None) -> dict:
         """Immediately remove a peer from the discovery list."""
         with self._lock:
-            peer = self._require_peer_locked(peer_id, active=False, user_id=user_id)
+            peer = self._require_peer_locked(
+                peer_id, active=False, user_id=user_id
+            )
             peer.status = "inactive"
             peer.last_seen = self._now(now)
             return peer.as_dict()
@@ -159,7 +165,9 @@ class PeerRegistryMixin:
         """Return an active target's endpoint for direct P2P connection setup."""
         with self._lock:
             self._cleanup_locked(self._now(now))
-            requester = self._require_peer_locked(requester_peer_id, user_id=user_id)
+            requester = self._require_peer_locked(
+                requester_peer_id, user_id=user_id
+            )
             target = self._require_peer_locked(target_peer_id)
             if requester.peer_id == target.peer_id:
                 raise TrackerError("a peer cannot connect to itself")

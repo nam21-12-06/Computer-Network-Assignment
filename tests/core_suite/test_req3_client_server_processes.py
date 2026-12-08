@@ -44,7 +44,9 @@ class TestReq3ClientServerProcesses(unittest.TestCase):
             ready = tracker_proc.stdout.readline().strip()
             self.assertTrue(ready.startswith("TRACKER_READY"), ready)
             tracker_url = "http://127.0.0.1:" + ready.split()[-1]
-            request = Request(tracker_url + "/tracker/peers", data=b"{}", method="POST")
+            request = Request(
+                tracker_url + "/tracker/peers", data=b"{}", method="POST"
+            )
             with self.assertRaises(HTTPError) as denied:
                 urlopen(request, timeout=5)
             self.assertEqual(denied.exception.code, 401)

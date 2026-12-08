@@ -5,6 +5,7 @@ from apps.peer import PeerNode, TrackerClient
 
 
 async def run():
+    """Connect a test peer to the tracker and exchange a probe frame."""
     address = sys.argv[3] if len(sys.argv) > 3 else None
     tracker = TrackerClient(sys.argv[1])
     username = "alice" if sys.argv[2] == "sender" else "bob"
