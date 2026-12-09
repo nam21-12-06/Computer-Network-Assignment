@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from modules.p2p.security import SecurityError
 from .protocol import MAX_FRAME_BYTES, _close_writer
 
 LOGGER = logging.getLogger(__name__)
@@ -87,6 +88,8 @@ class ConnectionMixin:
             self.connections[peer_id] = writer
             await self._write_frame(writer, {"type": "hello", "peer_id": self.peer_id})
             await self._receive_loop(peer_id, reader, writer)
+        except SecurityError as error:
+            LOGGER.warning("Rejected unauthenticated or forged P2P handshake: %s", error)
         except (EOFError, ValueError, UnicodeError, ConnectionError, OSError, asyncio.TimeoutError):
             LOGGER.info("Incoming peer connection closed or handshake failed")
         finally:
@@ -99,6 +102,8 @@ class ConnectionMixin:
             while True:
                 frame = await self._read_frame(reader)
                 await self.incoming.put((peer_id, frame))
+        except SecurityError as error:
+            LOGGER.warning("Rejected tampered or invalid P2P frame from %s: %s", peer_id, error)
         except (EOFError, ValueError, UnicodeError, ConnectionError, OSError):
             pass
         finally:

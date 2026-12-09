@@ -1,10 +1,23 @@
-"""Newline-delimited JSON framing and TCP stream shutdown helpers."""
+"""Encrypted newline-delimited JSON framing and TCP stream shutdown helpers."""
 
 import asyncio
+import base64
+import binascii
 from contextlib import suppress
+import hashlib
 import json
+import os
+
+from modules.p2p.security import SecurityError, decrypt_payload, encrypt_payload
 
 MAX_FRAME_BYTES = 65536
+DEFAULT_PSK_SECRET = "streaprous-p2p-shared-secret"
+
+
+def get_default_psk() -> bytes:
+    """Derive a 32-byte AES-256 pre-shared key from P2P_SECRET_KEY or the default secret."""
+    secret = os.environ.get("P2P_SECRET_KEY", DEFAULT_PSK_SECRET)
+    return hashlib.sha256(secret.encode("utf-8")).digest()
 
 
 async def _close_writer(writer):
@@ -17,23 +30,36 @@ async def _close_writer(writer):
 
 
 class FrameMixin:
-    """Mixin implementing newline-delimited JSON frame I/O over asyncio streams."""
-    @staticmethod
-    async def _read_frame(reader: asyncio.StreamReader) -> dict:
+    """Mixin implementing AES-256-GCM encrypted JSON frame I/O over asyncio streams."""
+
+    def _get_security_key(self) -> bytes:
+        """Return the active 32-byte AES-GCM key for this peer."""
+        key = getattr(self, "security_key", None)
+        return key if key is not None else get_default_psk()
+
+    async def _read_frame(self, reader: asyncio.StreamReader) -> dict:
+        """Read, authenticate, decrypt, and decode a single newline-delimited frame."""
         # TCP is a byte stream: newline marks frame boundaries regardless of recv() chunks.
         data = await reader.readline()
         if not data:
             raise EOFError("peer closed the connection")
         if len(data) > MAX_FRAME_BYTES or not data.endswith(b"\n"):
             raise ValueError("frame is too large or incomplete")
-        frame = json.loads(data.decode("utf-8"))
+        try:
+            encrypted = base64.b64decode(data[:-1], validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise SecurityError("Invalid encrypted frame encoding") from exc
+        plaintext = decrypt_payload(encrypted, self._get_security_key())
+        frame = json.loads(plaintext.decode("utf-8"))
         if not isinstance(frame, dict):
             raise ValueError("frame must be a JSON object")
         return frame
 
-    @staticmethod
-    async def _write_frame(writer: asyncio.StreamWriter, frame: dict) -> None:
-        data = json.dumps(frame, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+    async def _write_frame(self, writer: asyncio.StreamWriter, frame: dict) -> None:
+        """Encode, encrypt with AES-256-GCM, and write a single newline-delimited frame."""
+        plaintext = json.dumps(frame, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        encrypted = encrypt_payload(plaintext, self._get_security_key())
+        data = base64.b64encode(encrypted) + b"\n"
         if len(data) > MAX_FRAME_BYTES:
             raise ValueError("frame is too large")
         writer.write(data)

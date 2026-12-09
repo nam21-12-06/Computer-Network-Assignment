@@ -2,896 +2,476 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>StreapRous Hybrid Chat</title>
+  <title>Hybrid Chat</title>
   <style>
-    :root {
-      --bg: #0f172a;
-      --panel: #1e293b;
-      --panel-alt: #162033;
-      --border: #334155;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-strong: #0284c7;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --err: #ef4444;
-      --mine: #0369a1;
-      --other: #273549;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    button, input { font: inherit; color: var(--text); }
-    button {
-      background: var(--accent-strong);
-      border: none;
-      border-radius: 6px;
-      padding: 7px 12px;
-      cursor: pointer;
-      font-weight: 600;
-      transition: opacity 0.15s;
-    }
-    button:hover { opacity: 0.9; }
-    button.secondary { background: #334155; font-weight: 500; }
-    button.danger { background: #b91c1c; }
-    button.ok { background: #15803d; }
-    button.small { padding: 4px 8px; font-size: 12px; }
-    input {
-      background: #0b1220;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 7px 10px;
-      outline: none;
-    }
-    input:focus { border-color: var(--accent); }
-
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 16px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .brand { font-weight: 700; font-size: 16px; color: var(--accent); display: flex; align-items: center; gap: 8px; }
-    .user-bar { display: flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; }
-    .badge {
-      background: #0b1220;
-      border: 1px solid var(--border);
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .badge.online { color: var(--ok); border-color: #166534; }
-    .badge.unread {
-      background: var(--err);
-      color: #fff;
-      border-color: var(--err);
-      font-weight: 700;
-      min-width: 20px;
-      text-align: center;
-    }
-    .dot {
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--muted);
-      margin-right: 4px;
-    }
-    .dot.on { background: var(--ok); }
-
-    #auth-view {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-    .auth-card {
-      width: 100%;
-      max-width: 400px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .auth-card h2 { font-size: 20px; }
-    .auth-card p { font-size: 13px; color: var(--muted); }
-    .field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
-
-    #app-view { flex: 1; display: none; min-height: 0; }
-    .sidebar {
-      width: 310px;
-      background: var(--panel-alt);
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      overflow-y: auto;
-      padding: 12px;
-      gap: 16px;
-    }
-    .section-title {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-    .list { display: flex; flex-direction: column; gap: 5px; }
-    .list-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 7px 9px;
-      border-radius: 6px;
-      background: transparent;
-      border: 1px solid transparent;
-      cursor: pointer;
-      font-size: 13px;
-      gap: 6px;
-    }
-    .list-item:hover { background: var(--panel); }
-    .list-item.active { background: #1e3a5f; border-color: var(--accent-strong); }
-    .inline-form { display: flex; gap: 6px; margin-top: 6px; }
-    .inline-form input { flex: 1; min-width: 0; padding: 6px 8px; font-size: 13px; }
-    .peer-card, .chan-card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 8px 9px;
-      font-size: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .peer-card.active, .chan-card.active { border-color: var(--accent); background: #1e3a5f; }
-    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .card-actions { display: flex; gap: 5px; flex-wrap: wrap; }
-
-    .workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-    .chat-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      padding: 10px 16px;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .chat-title { font-weight: 700; font-size: 15px; }
-    .chat-sub { font-size: 12px; color: var(--muted); }
-    .chat-tools { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-
-    .messages {
-      flex: 1;
-      overflow-y: auto;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .msg {
-      max-width: 72%;
-      padding: 9px 12px;
-      border-radius: 10px;
-      background: var(--other);
-      align-self: flex-start;
-      word-break: break-word;
-    }
-    .msg.mine { background: var(--mine); align-self: flex-end; }
-    .msg-meta {
-      font-size: 11px;
-      color: #cbd5e1;
-      margin-bottom: 3px;
-      display: flex;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .msg-body { font-size: 14px; line-height: 1.4; white-space: pre-wrap; }
-    .empty { color: var(--muted); font-size: 13px; text-align: center; margin-top: 24px; }
-
-    .composer {
-      display: flex;
-      gap: 8px;
-      padding: 12px 16px;
-      background: var(--panel);
-      border-top: 1px solid var(--border);
-    }
-    .composer input { flex: 1; }
-
-    #toast-container {
-      position: fixed;
-      top: 58px;
-      right: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      z-index: 999;
-      max-width: 340px;
-    }
-    .toast {
-      background: #0b1220;
-      border: 1px solid var(--accent);
-      border-left: 4px solid var(--accent);
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 13px;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
-      cursor: pointer;
-    }
-    .toast-title { font-weight: 700; color: var(--accent); margin-bottom: 3px; font-size: 12px; }
-
-    #status-bar {
-      padding: 6px 16px;
-      font-size: 12px;
-      background: #0b1220;
-      border-top: 1px solid var(--border);
-      color: var(--muted);
-    }
-    #status-bar.ok { color: var(--ok); }
-    #status-bar.err { color: var(--err); }
-
-    @media (max-width: 780px) {
-      #app-view { flex-direction: column; }
-      .sidebar { width: 100%; max-height: 42vh; border-right: none; border-bottom: 1px solid var(--border); }
-    }
+    body { margin: 12px; background: #fff; color: #000; }
+    .row { display: flex; gap: 12px; }
+    .box { border: 1px solid #999; padding: 8px; }
+    .sidebar { width: 270px; }
+    .main { flex: 1; }
+    .item { border: 1px solid #ccc; padding: 6px; margin-bottom: 6px; }
+    .active { background: #eee; font-weight: bold; }
+    #messages { border: 1px solid #999; height: 320px; overflow-y: auto; padding: 8px; margin: 8px 0; }
+    .msg { border-bottom: 1px solid #eee; padding: 4px 0; }
+    .mine { text-align: right; }
+    .hidden { display: none; }
+    progress { width: 160px; vertical-align: middle; }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <span>StreapRous Hybrid Chat</span>
-      <span id="mode-badge" class="badge">Initializing...</span>
+  <!-- 1. Header -->
+  <div class="box" style="margin-bottom:10px;">
+    <strong>StreapRous Hybrid Chat</strong> |
+    <span id="peer-info">Loading...</span> |
+    <span id="user-info">Not signed in</span>
+    <button id="sync-btn" class="hidden" type="button">Sync</button>
+    <button id="logout-btn" class="hidden" type="button">Logout</button>
+  </div>
+
+  <!-- 2. Login View -->
+  <form id="login-view" class="box hidden" style="max-width:360px;">
+    <h3>Sign In</h3>
+    <p><label>Username: <input id="login-user" required></label></p>
+    <p><label>Password: <input id="login-pass" type="password" required></label></p>
+    <button type="submit">Login</button>
+    <p id="login-err" style="color:red;"></p>
+  </form>
+
+  <!-- 3. Main App View -->
+  <div id="app-view" class="row hidden">
+    <!-- Left column: Broadcast, Channels, Online Peers -->
+    <div class="box sidebar">
+      <h4>Broadcast</h4>
+      <div id="broadcast-item" class="item" style="cursor:pointer;">
+        # broadcast <span id="unread-group:broadcast"></span>
+      </div>
+
+      <h4>Channels <button id="refresh-channels-btn" type="button">Refresh</button></h4>
+      <div id="channel-list"></div>
+      <form id="create-channel-form">
+        <input id="new-channel-name" placeholder="Channel name" size="15" required>
+        <button type="submit">Create</button>
+      </form>
+
+      <h4>Online Peers <button id="refresh-peers-btn" type="button">Refresh</button></h4>
+      <div id="peer-list"></div>
     </div>
-    <div class="user-bar">
-      <span id="peer-badge" class="badge" style="display:none;"></span>
-      <span id="user-badge" class="badge">Not signed in</span>
-      <button id="sync-btn" class="secondary small" style="display:none;">Sync</button>
-      <button id="logout-btn" class="danger small" style="display:none;">Log out</button>
-    </div>
-  </header>
 
-  <div id="toast-container"></div>
-
-  <section id="auth-view">
-    <form id="login-form" class="auth-card">
-      <h2>Sign In</h2>
-      <p id="auth-subtitle">Connect to the StreapRous Hybrid Client–Server &amp; P2P Chat system.</p>
-      <div class="field">
-        <label for="login-user">Username</label>
-        <input id="login-user" type="text" placeholder="e.g. alice or user1" required>
-      </div>
-      <div class="field">
-        <label for="login-pass">Password</label>
-        <input id="login-pass" type="password" placeholder="e.g. 123 or password" required>
-      </div>
-      <button type="submit">Sign In</button>
-      <div id="auth-msg" style="font-size:13px;color:var(--err);"></div>
-    </form>
-  </section>
-
-  <main id="app-view">
-    <aside class="sidebar">
-      <div id="broadcast-section" style="display:none;">
-        <div class="section-title"><span>P2P Broadcast</span></div>
-        <div id="broadcast-item" class="list-item">
-          <span># broadcast (all connected peers)</span>
-          <span id="unread-group:broadcast" class="badge unread" style="display:none;">0</span>
-        </div>
-      </div>
-
+    <!-- Right column: Chat + File Transfer -->
+    <div class="box main">
       <div>
-        <div class="section-title">
-          <span>Channels</span>
-          <button id="refresh-channels-btn" class="secondary small" type="button">Refresh</button>
-        </div>
-        <div id="channel-list" class="list"></div>
-        <form id="create-channel-form" class="inline-form">
-          <input id="new-channel-name" type="text" placeholder="New channel name..." required>
-          <button class="small" type="submit">Create</button>
-        </form>
+        <strong id="chat-title"># broadcast</strong>
+        <button id="refresh-messages-btn" type="button">Refresh</button>
       </div>
 
-      <div>
-        <div class="section-title">
-          <span>Online Peers (Tracker)</span>
-          <button id="refresh-peers-btn" class="secondary small" type="button">Refresh</button>
-        </div>
-        <div id="peer-list" class="list"></div>
-        <form id="submit-peer-form" class="inline-form" style="display:none;">
-          <input id="peer-ip" type="text" placeholder="IP (e.g. 192.168.56.10)" required>
-          <input id="peer-port" type="number" min="1" max="65535" placeholder="Port" style="max-width:85px;" required>
-          <button class="small" type="submit">Register</button>
-        </form>
-      </div>
-    </aside>
+      <div id="messages">No messages yet.</div>
 
-    <section class="workspace">
-      <div class="chat-header">
-        <div>
-          <div id="chat-title" class="chat-title"># general</div>
-          <div id="chat-sub" class="chat-sub">Immutable messages (no edit/delete)</div>
-        </div>
-        <div class="chat-tools">
-          <button id="refresh-messages-btn" class="secondary small" type="button">Refresh</button>
-        </div>
-      </div>
-
-      <div id="messages-box" class="messages">
-        <div class="empty">No messages in this conversation yet.</div>
-      </div>
-
-      <form id="send-form" class="composer">
-        <input id="msg-input" type="text" placeholder="Type a message..." autocomplete="off" required>
+      <form id="send-form">
+        <input id="msg-input" placeholder="Type a message..." size="50" autocomplete="off" required>
         <button type="submit">Send</button>
       </form>
-    </section>
-  </main>
 
-  <footer id="status-bar">Ready.</footer>
+      <hr>
+
+      <!-- File Transfer (UDP) with native HTML <progress> bar -->
+      <h4>File Transfer (UDP)</h4>
+      <form id="file-form">
+        <label>To peer:
+          <select id="file-peer-select"></select>
+        </label>
+        <input id="file-input" type="file" required>
+        <button type="submit">Send File</button>
+      </form>
+      <div id="file-list" style="margin-top:8px;">No file transfers yet.</div>
+    </div>
+  </div>
+
+  <!-- 4. Status & Notification Bar -->
+  <div class="box" style="margin-top:10px;">
+    <strong>Status:</strong> <span id="status">Ready.</span>
+    <span id="notify" style="margin-left:16px;color:blue;"></span>
+  </div>
 
   <script>
+    // Application state stored in one plain object
     const state = {
-      hybrid: false,
       peerId: '',
-      userId: localStorage.getItem('streaprous_user') || '',
+      userId: '',
       listenPort: 0,
-      activeScope: 'group',      // 'group' | 'direct'
-      activeTarget: 'broadcast', // 'broadcast' | channel_id | peer_id (or channel_name in legacy)
-      activeLabel: '# broadcast',
+      scope: 'group',       // 'group' or 'direct'
+      target: 'broadcast',  // 'broadcast', channel_id, or peer_id
+      label: '# broadcast',
       channels: [],
       peers: [],
+      files: {},            // transfer_id -> { name, peer, direction, percent, status, url }
       unread: {},
-      eventCursor: 0,
-      pollTimer: null
+      cursor: 0,
+      timer: null
     };
 
     const $ = (id) => document.getElementById(id);
 
-    function esc(str) {
-      return String(str == null ? '' : str)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    // Escape HTML to prevent XSS when displaying user text
+    function esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
-    function setStatus(text, type = '') {
-      const bar = $('status-bar');
-      bar.textContent = text;
-      bar.className = type;
-    }
+    function setStatus(text) { $('status').textContent = text; }
+    function setNotify(text) { $('notify').textContent = text; }
 
-    function convKey(scope, target) {
-      return `${scope}:${target}`;
-    }
-
-    function updateDocumentTitle() {
-      const total = Object.values(state.unread).reduce((a, b) => a + b, 0);
-      document.title = total > 0 ? `(${total}) StreapRous Hybrid Chat` : 'StreapRous Hybrid Chat';
-    }
-
-    function showToast(title, body, onClick) {
-      const box = $('toast-container');
-      const el = document.createElement('div');
-      el.className = 'toast';
-      el.innerHTML = `<div class="toast-title">${esc(title)}</div><div>${esc(body)}</div>`;
-      el.onclick = () => { el.remove(); if (onClick) onClick(); };
-      box.appendChild(el);
-      setTimeout(() => { if (el.parentNode) el.remove(); }, 4500);
-    }
-
+    // Helper for all HTTP JSON requests to PeerWebUIServer (/api/*)
     async function api(path, options = {}) {
-      const opts = { credentials: 'same-origin', ...options };
-      const res = await fetch(path, opts);
+      const res = await fetch(path, { credentials: 'same-origin', ...options });
       let data = {};
       try { data = await res.json(); } catch (_) {}
       return { ok: res.ok, status: res.status, data };
     }
 
-    function showAuth(msg = '') {
-      stopPolling();
-      $('auth-view').style.display = 'flex';
-      $('app-view').style.display = 'none';
-      $('logout-btn').style.display = 'none';
-      $('sync-btn').style.display = 'none';
-      $('user-badge').textContent = 'Not signed in';
-      $('user-badge').className = 'badge';
-      $('auth-msg').textContent = msg;
+    function postJson(path, body) {
+      return api(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+    }
+
+    // ---------- View Switching ----------
+    function showLogin(err = '') {
+      if (state.timer) { clearInterval(state.timer); state.timer = null; }
+      $('login-view').classList.remove('hidden');
+      $('app-view').classList.add('hidden');
+      $('sync-btn').classList.add('hidden');
+      $('logout-btn').classList.add('hidden');
+      $('user-info').textContent = 'Not signed in';
+      $('login-err').textContent = err;
     }
 
     function showApp() {
-      $('auth-view').style.display = 'none';
-      $('app-view').style.display = 'flex';
-      $('logout-btn').style.display = 'inline-block';
-      $('user-badge').textContent = state.userId ? `User: ${state.userId}` : 'Signed in';
-      $('user-badge').className = 'badge online';
-      if (state.hybrid) {
-        $('sync-btn').style.display = 'inline-block';
-        $('broadcast-section').style.display = 'block';
-        $('peer-badge').style.display = 'inline-block';
-        $('peer-badge').textContent = `Peer: ${state.peerId} (P2P :${state.listenPort})`;
-        $('peer-badge').className = 'badge online';
-      } else {
-        $('submit-peer-form').style.display = 'flex';
-      }
+      $('login-view').classList.add('hidden');
+      $('app-view').classList.remove('hidden');
+      $('sync-btn').classList.remove('hidden');
+      $('logout-btn').classList.remove('hidden');
+      $('peer-info').textContent = `Peer: ${state.peerId} (Port ${state.listenPort})`;
+      $('user-info').textContent = `User: ${state.userId}`;
+      if (!state.timer) state.timer = setInterval(pollEvents, 1500);
     }
 
-    function stopPolling() {
-      if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
-    }
-
-    function startEventPolling() {
-      stopPolling();
-      if (!state.hybrid) return;
-      state.pollTimer = setInterval(pollEvents, 1500);
-    }
-
-    function setActiveConversation(scope, target, label) {
-      state.activeScope = scope;
-      state.activeTarget = target;
-      state.activeLabel = label;
-      delete state.unread[convKey(scope, target)];
-      updateDocumentTitle();
-      $('chat-title').textContent = label;
-      if (state.hybrid) {
-        if (scope === 'direct') {
-          $('chat-sub').textContent = `Direct P2P chat with ${target} (bypassing Tracker) · Immutable messages`;
-        } else if (target === 'broadcast') {
-          $('chat-sub').textContent = 'P2P broadcast to all connected peers · Immutable messages';
-        } else {
-          $('chat-sub').textContent = 'P2P channel chat with channel members · Immutable messages (no edit/delete)';
-        }
-      }
-      renderSidebar();
-      loadMessages();
-    }
-
-    function renderSidebar() {
-      if (state.hybrid) {
-        const bKey = convKey('group', 'broadcast');
-        $('broadcast-item').className = 'list-item' + (state.activeScope === 'group' && state.activeTarget === 'broadcast' ? ' active' : '');
-        const bBadge = $('unread-group:broadcast');
-        const bCount = state.unread[bKey] || 0;
-        bBadge.textContent = bCount;
-        bBadge.style.display = bCount > 0 ? 'inline-block' : 'none';
-      }
-      renderChannels();
-      renderPeers();
-    }
-
+    // ---------- Rendering ----------
     function renderChannels() {
-      const list = $('channel-list');
-      list.innerHTML = '';
-      if (!state.channels.length) {
-        list.innerHTML = '<div style="font-size:12px;color:var(--muted);">No channels yet. Create a new channel below.</div>';
-        return;
-      }
+      const box = $('channel-list');
+      box.innerHTML = '';
+      if (!state.channels.length) { box.textContent = 'No channels.'; return; }
       state.channels.forEach((ch) => {
-        if (state.hybrid) {
-          const cid = ch.channel_id;
-          const isAct = state.activeScope === 'group' && state.activeTarget === cid;
-          const uCount = state.unread[convKey('group', cid)] || 0;
-          const card = document.createElement('div');
-          card.className = 'chan-card' + (isAct ? ' active' : '');
-          card.innerHTML = `
-            <div class="card-top">
-              <strong># ${esc(ch.name)}</strong>
-              <span style="display:flex;gap:4px;align-items:center;">
-                ${uCount ? `<span class="badge unread">${uCount}</span>` : ''}
-                <span class="badge">${ch.member_count || (ch.member_ids || []).length} members</span>
-              </span>
-            </div>
-            <div style="color:var(--muted);">Owner: ${esc(ch.owner_id)} · Online: ${(ch.active_peers || []).length}</div>
-            <div class="card-actions">
-              ${ch.joined
-                ? `<button type="button" class="small btn-open">Open</button>
-                   <button type="button" class="secondary small btn-leave">Leave</button>`
-                : `<button type="button" class="ok small btn-join">Join</button>`}
-            </div>
-          `;
-          if (ch.joined) {
-            card.querySelector('.btn-open').onclick = () => setActiveConversation('group', cid, `# ${ch.name}`);
-            card.querySelector('.btn-leave').onclick = () => leaveChannel(cid, ch.name);
-          } else {
-            card.querySelector('.btn-join').onclick = () => joinChannel(cid, ch.name);
-          }
-          list.appendChild(card);
+        const cid = ch.channel_id;
+        const div = document.createElement('div');
+        div.className = 'item' + (state.scope === 'group' && state.target === cid ? ' active' : '');
+        const u = state.unread[`group:${cid}`] ? ` (${state.unread[`group:${cid}`]} new)` : '';
+        div.innerHTML = `
+          <div># ${esc(ch.name)}${u} [${ch.member_count || 0} members]</div>
+          <div>
+            ${ch.joined
+              ? '<button type="button" class="open">Open</button> <button type="button" class="leave">Leave</button>'
+              : '<button type="button" class="join">Join</button>'}
+          </div>
+        `;
+        if (ch.joined) {
+          div.querySelector('.open').onclick = () => openChat('group', cid, `# ${ch.name}`);
+          div.querySelector('.leave').onclick = () => leaveChannel(cid);
         } else {
-          const item = document.createElement('div');
-          item.className = 'list-item' + (state.activeTarget === ch.name ? ' active' : '');
-          item.innerHTML = `<span># ${esc(ch.name)}</span><span class="badge">${ch.member_count} members</span>`;
-          item.onclick = () => legacySelectChannel(ch.name, ch.joined);
-          list.appendChild(item);
+          div.querySelector('.join').onclick = () => joinChannel(cid, ch.name);
         }
+        box.appendChild(div);
       });
     }
 
     function renderPeers() {
-      const list = $('peer-list');
-      list.innerHTML = '';
-      if (!state.peers.length) {
-        list.innerHTML = '<div style="font-size:12px;color:var(--muted);">No other online peers found.</div>';
-        return;
-      }
-      state.peers.forEach((p) => {
-        if (state.hybrid) {
-          const pid = p.peer_id;
-          const isAct = state.activeScope === 'direct' && state.activeTarget === pid;
-          const uCount = state.unread[convKey('direct', pid)] || 0;
-          const card = document.createElement('div');
-          card.className = 'peer-card' + (isAct ? ' active' : '');
-          card.innerHTML = `
-            <div class="card-top">
-              <span><span class="dot ${p.connected ? 'on' : ''}"></span><strong>${esc(p.user_id)}</strong> (${esc(pid)})</span>
-              ${uCount ? `<span class="badge unread">${uCount}</span>` : ''}
-            </div>
-            <div style="color:var(--muted);">${esc(p.ip)}:${esc(p.listen_port)} · ${p.connected ? 'P2P Connected' : 'Not connected'}</div>
-            <div class="card-actions">
-              ${p.connected
-                ? `<button type="button" class="small btn-dm">Direct Message</button>
-                   <button type="button" class="secondary small btn-disc">Disconnect</button>`
-                : `<button type="button" class="ok small btn-conn">Connect P2P</button>`}
-            </div>
-          `;
-          if (p.connected) {
-            card.querySelector('.btn-dm').onclick = () => setActiveConversation('direct', pid, `Direct P2P: ${p.user_id} (${pid})`);
-            card.querySelector('.btn-disc').onclick = () => disconnectPeer(pid);
-          } else {
-            card.querySelector('.btn-conn').onclick = () => connectPeer(pid);
-          }
-          list.appendChild(card);
-        } else {
-          const card = document.createElement('div');
-          card.className = 'peer-card';
-          card.innerHTML = `<div><strong>${esc(p.username || 'peer')}</strong> — ${esc(p.ip)}:${esc(p.port)}</div>`;
-          list.appendChild(card);
-        }
-      });
-    }
+      const box = $('peer-list');
+      const sel = $('file-peer-select');
+      const prevPeer = sel.value;
+      box.innerHTML = '';
+      sel.innerHTML = '';
 
-    function renderMessages(messages) {
-      const box = $('messages-box');
-      if (!messages || !messages.length) {
-        box.innerHTML = '<div class="empty">No messages in this conversation yet.</div>';
+      if (!state.peers.length) {
+        box.textContent = 'No other peers online.';
+        sel.innerHTML = '<option value="">(no online peers)</option>';
         return;
       }
-      box.innerHTML = messages.map((m) => {
-        const mine = state.hybrid ? !!m.mine : (state.userId && m.sender === state.userId);
-        const sender = state.hybrid
-          ? `${m.sender_user_id} (${m.sender_peer_id})`
-          : m.sender;
-        const tsMs = state.hybrid ? m.timestamp_ms : (m.timestamp ? m.timestamp * 1000 : 0);
-        const ts = tsMs ? new Date(tsMs).toLocaleTimeString() : '';
-        const text = state.hybrid ? m.text : m.content;
-        const seqTag = state.hybrid && m.sender_seq ? ` · #${m.sender_seq}` : '';
-        return `
-          <div class="msg ${mine ? 'mine' : ''}">
-            <div class="msg-meta">
-              <strong>${esc(sender)}</strong>
-              <span>${esc(ts)}${esc(seqTag)}</span>
-            </div>
-            <div class="msg-body">${esc(text)}</div>
+
+      state.peers.forEach((p) => {
+        const pid = p.peer_id;
+        const div = document.createElement('div');
+        div.className = 'item' + (state.scope === 'direct' && state.target === pid ? ' active' : '');
+        const u = state.unread[`direct:${pid}`] ? ` (${state.unread[`direct:${pid}`]} new)` : '';
+        div.innerHTML = `
+          <div>${esc(p.user_id)} (${esc(pid)})${u}</div>
+          <div>${esc(p.ip)}:${esc(p.listen_port)} - ${p.connected ? 'Connected' : 'Offline P2P'}</div>
+          <div>
+            ${p.connected
+              ? '<button type="button" class="dm">DM</button> <button type="button" class="disc">Disconnect</button>'
+              : '<button type="button" class="conn">Connect</button>'}
           </div>
         `;
+        if (p.connected) {
+          div.querySelector('.dm').onclick = () => openChat('direct', pid, `DM: ${p.user_id} (${pid})`);
+          div.querySelector('.disc').onclick = () => disconnectPeer(pid);
+        } else {
+          div.querySelector('.conn').onclick = () => connectPeer(pid);
+        }
+        box.appendChild(div);
+
+        const opt = document.createElement('option');
+        opt.value = pid;
+        opt.textContent = `${p.user_id} (${pid})`;
+        sel.appendChild(opt);
+      });
+      if (prevPeer) sel.value = prevPeer;
+    }
+
+    function renderMessages(list) {
+      const box = $('messages');
+      if (!list.length) { box.textContent = 'No messages yet.'; return; }
+      box.innerHTML = list.map((m) => {
+        const time = m.timestamp_ms ? new Date(m.timestamp_ms).toLocaleTimeString() : '';
+        const who = m.mine ? 'You' : `${m.sender_user_id} (${m.sender_peer_id})`;
+        return `<div class="msg ${m.mine ? 'mine' : ''}">
+          <small><strong>${esc(who)}</strong> [${esc(time)}]:</small> ${esc(m.text)}
+        </div>`;
       }).join('');
       box.scrollTop = box.scrollHeight;
     }
 
-    async function loadChannels() {
-      const res = await api(state.hybrid ? '/api/channels' : '/channels');
-      if (!res.ok) return false;
-      state.channels = res.data.channels || [];
-      renderChannels();
-      return true;
+    function renderFiles() {
+      const box = $('file-list');
+      const items = Object.values(state.files);
+      if (!items.length) { box.textContent = 'No file transfers yet.'; return; }
+      box.innerHTML = items.map((f) => {
+        const link = f.url ? ` <a href="${esc(f.url)}" download="${esc(f.name)}">Download</a>` : '';
+        return `<div class="item">
+          [${esc(f.direction)}] <strong>${esc(f.name)}</strong> (${esc(f.peer)})
+          <progress value="${f.percent}" max="100"></progress>
+          ${f.percent}% - ${esc(f.status)}${link}
+        </div>`;
+      }).join('');
     }
 
-    async function loadPeers() {
-      const res = await api(state.hybrid ? '/api/peers' : '/get-list');
-      if (!res.ok) return;
-      state.peers = res.data.peers || [];
+    function renderSidebar() {
+      const bItem = $('broadcast-item');
+      bItem.className = 'item' + (state.scope === 'group' && state.target === 'broadcast' ? ' active' : '');
+      const u = state.unread['group:broadcast'] || 0;
+      $('unread-group:broadcast').textContent = u ? `(${u} new)` : '';
+      renderChannels();
       renderPeers();
     }
 
+    // ---------- Actions ----------
+    async function loadChannels() {
+      const res = await api('/api/channels');
+      if (res.ok) { state.channels = res.data.channels || []; renderChannels(); }
+    }
+
+    async function loadPeers() {
+      const res = await api('/api/peers');
+      if (res.ok) { state.peers = res.data.peers || []; renderPeers(); }
+    }
+
     async function loadMessages() {
-      if (state.hybrid) {
-        const res = await api('/api/messages', {
-          headers: { 'X-Scope': state.activeScope, 'X-Target-Id': state.activeTarget }
-        });
-        if (!res.ok) { setStatus(res.data.error || 'Failed to load message history.', 'err'); return; }
-        renderMessages(res.data.messages || []);
-      } else {
-        const res = await api('/channels/messages', {
-          headers: { 'X-Channel-Name': state.activeTarget }
-        });
-        if (!res.ok) { setStatus(res.data.error || 'Failed to load messages.', 'err'); return; }
-        renderMessages(res.data.messages || []);
-      }
+      const res = await api('/api/messages', {
+        headers: { 'X-Scope': state.scope, 'X-Target-Id': state.target }
+      });
+      if (!res.ok) { setStatus(res.data.error || 'Failed to load messages.'); return; }
+      renderMessages(res.data.messages || []);
     }
 
-    async function pollEvents() {
-      if (!state.hybrid) return;
-      const res = await api('/api/events', { headers: { 'X-After-Id': String(state.eventCursor) } });
-      if (!res.ok) return;
-      state.eventCursor = res.data.cursor || state.eventCursor;
-      const events = res.data.events || [];
-      let reloadCurrent = false;
-      events.forEach((ev) => {
-        if (ev.name !== 'message_received') return;
-        const p = ev.payload || {};
-        const scope = p.scope;
-        const target = scope === 'direct' ? p.sender_peer_id : p.target_id;
-        const key = convKey(scope, target);
-        const curKey = convKey(state.activeScope, state.activeTarget);
-        const where = scope === 'direct'
-          ? `Direct from ${p.sender_user_id}`
-          : (target === 'broadcast' ? `Broadcast from ${p.sender_user_id}` : `#${p.channel_name} · ${p.sender_user_id}`);
-        showToast(`New message (${where})`, p.text, () => {
-          const label = scope === 'direct'
-            ? `Direct P2P: ${p.sender_user_id} (${target})`
-            : (target === 'broadcast' ? '# broadcast' : `# ${p.channel_name}`);
-          setActiveConversation(scope, target, label);
-        });
-        if (key === curKey) {
-          reloadCurrent = true;
-        } else {
-          state.unread[key] = (state.unread[key] || 0) + 1;
-        }
-      });
-      if (events.length) {
-        updateDocumentTitle();
-        renderSidebar();
-        if (reloadCurrent) await loadMessages();
-      }
+    function openChat(scope, target, label) {
+      state.scope = scope;
+      state.target = target;
+      state.label = label;
+      delete state.unread[`${scope}:${target}`];
+      $('chat-title').textContent = label;
+      renderSidebar();
+      loadMessages();
     }
 
-    async function connectPeer(targetPeerId) {
-      setStatus(`Initiating direct P2P handshake with ${targetPeerId}...`);
-      const res = await api('/api/peers/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target_peer_id: targetPeerId })
-      });
-      if (!res.ok) { setStatus(res.data.error || 'P2P connection failed.', 'err'); return; }
-      setStatus(`Connected directly via P2P to ${targetPeerId} and synced history.`, 'ok');
+    async function connectPeer(pid) {
+      const res = await postJson('/api/peers/connect', { target_peer_id: pid });
+      setStatus(res.ok ? `Connected to ${pid}.` : (res.data.error || 'Connect failed.'));
       await loadPeers();
       await loadChannels();
       await loadMessages();
     }
 
-    async function disconnectPeer(targetPeerId) {
-      const res = await api('/api/peers/disconnect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target_peer_id: targetPeerId })
-      });
-      if (res.ok) {
-        setStatus(`Disconnected P2P link with ${targetPeerId}.`);
-        await loadPeers();
-      }
+    async function disconnectPeer(pid) {
+      const res = await postJson('/api/peers/disconnect', { target_peer_id: pid });
+      setStatus(res.ok ? `Disconnected from ${pid}.` : (res.data.error || 'Disconnect failed.'));
+      await loadPeers();
     }
 
     async function joinChannel(cid, name) {
-      const res = await api('/api/channels/join', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel_id: cid })
-      });
-      if (!res.ok) { setStatus(res.data.error || 'Failed to join channel.', 'err'); return; }
-      setStatus(`Joined channel #${name}`, 'ok');
+      const res = await postJson('/api/channels/join', { channel_id: cid });
+      if (!res.ok) { setStatus(res.data.error || 'Join failed.'); return; }
       await loadChannels();
-      setActiveConversation('group', cid, `# ${name}`);
+      openChat('group', cid, `# ${name}`);
     }
 
-    async function leaveChannel(cid, name) {
-      const res = await api('/api/channels/leave', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel_id: cid })
-      });
-      if (!res.ok) { setStatus(res.data.error || 'Failed to leave channel.', 'err'); return; }
-      setStatus(`Left channel #${name}`);
+    async function leaveChannel(cid) {
+      const res = await postJson('/api/channels/leave', { channel_id: cid });
+      if (!res.ok) { setStatus(res.data.error || 'Leave failed.'); return; }
       await loadChannels();
-      if (state.activeScope === 'group' && state.activeTarget === cid) {
-        setActiveConversation('group', 'broadcast', '# broadcast');
+      if (state.scope === 'group' && state.target === cid) {
+        openChat('group', 'broadcast', '# broadcast');
       }
     }
 
-    async function legacySelectChannel(name, joined) {
-      if (!joined) {
-        await api('/channels/join', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ channel_name: name })
-        });
-        await loadChannels();
+    // Incremental polling for incoming messages and file progress events
+    async function pollEvents() {
+      const res = await api('/api/events', { headers: { 'X-After-Id': String(state.cursor) } });
+      if (!res.ok) return;
+      state.cursor = res.data.cursor || state.cursor;
+      let needReload = false;
+
+      (res.data.events || []).forEach((ev) => {
+        const p = ev.payload || {};
+        if (ev.name === 'message_received') {
+          const target = p.scope === 'direct' ? p.sender_peer_id : p.target_id;
+          setNotify(`New message from ${p.sender_user_id}: "${p.text}"`);
+          if (p.scope === state.scope && target === state.target) {
+            needReload = true;
+          } else {
+            const key = `${p.scope}:${target}`;
+            state.unread[key] = (state.unread[key] || 0) + 1;
+          }
+        } else if (ev.name === 'file_progress' || ev.name === 'file_received') {
+          const id = p.transfer_id || p.filename || 'file';
+          state.files[id] = {
+            name: p.filename || 'file',
+            peer: p.peer_id || '',
+            direction: p.direction || (ev.name === 'file_received' ? 'IN' : 'OUT'),
+            percent: Number(p.percent != null ? p.percent : (ev.name === 'file_received' ? 100 : 0)),
+            status: p.status || (ev.name === 'file_received' ? 'Completed' : 'Transferring'),
+            url: p.download_url || ''
+          };
+          renderFiles();
+          if (ev.name === 'file_received') setNotify(`Received file: ${p.filename}`);
+        }
+      });
+
+      if ((res.data.events || []).length) {
+        renderSidebar();
+        if (needReload) await loadMessages();
       }
-      setActiveConversation('group', name, `# ${name}`);
     }
 
-    $('broadcast-item').onclick = () => setActiveConversation('group', 'broadcast', '# broadcast');
-
-    $('login-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      $('auth-msg').textContent = '';
-      const username = $('login-user').value.trim();
-      const password = $('login-pass').value;
-
-      let res;
-      if (state.hybrid) {
-        res = await api('/api/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
-        });
-      } else {
-        const bytes = new TextEncoder().encode(`${username}:${password}`);
-        const encoded = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
-        res = await api('/login', { method: 'POST', headers: { Authorization: `Basic ${encoded}` } });
-      }
-
-      $('login-pass').value = '';
-      if (!res.ok) {
-        $('auth-msg').textContent = res.data.error || `Login failed (${res.status})`;
-        setStatus('Login failed.', 'err');
-        return;
-      }
-
-      state.userId = res.data.username || username;
-      if (res.data.listen_port) state.listenPort = res.data.listen_port;
-      localStorage.setItem('streaprous_user', state.userId);
-      showApp();
-      setStatus(`Signed in successfully (${state.userId}).`, 'ok');
-      await loadChannels();
-      await loadPeers();
-      if (state.hybrid) {
-        setActiveConversation('group', 'broadcast', '# broadcast');
-        startEventPolling();
-      } else {
-        setActiveConversation('group', 'general', '# general');
-      }
-    });
-
-    $('logout-btn').onclick = async () => {
-      await api(state.hybrid ? '/api/logout' : '/logout', { method: 'POST' });
-      state.userId = '';
-      state.unread = {};
-      state.eventCursor = 0;
-      localStorage.removeItem('streaprous_user');
-      updateDocumentTitle();
-      showAuth();
-      setStatus('Signed out.');
-    };
-
-    $('sync-btn').onclick = async () => {
-      setStatus('Synchronizing messages from connected peers...');
-      const res = await api('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      if (res.ok) {
-        setStatus('P2P sync request sent.', 'ok');
-        setTimeout(async () => { await pollEvents(); await loadMessages(); }, 400);
-      } else {
-        setStatus(res.data.error || 'Sync failed.', 'err');
-      }
-    };
-
-    $('create-channel-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const name = $('new-channel-name').value.trim();
-      if (!name) return;
-      const res = state.hybrid
-        ? await api('/api/channels/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
-        : await api('/channels/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel_name: name }) });
-      if (!res.ok) { setStatus(res.data.error || 'Failed to create channel.', 'err'); return; }
-      $('new-channel-name').value = '';
-      setStatus(`Created channel #${name}`, 'ok');
-      await loadChannels();
-      if (state.hybrid && res.data.channel) {
-        setActiveConversation('group', res.data.channel.channel_id, `# ${res.data.channel.name}`);
-      } else {
-        setActiveConversation('group', name, `# ${name}`);
-      }
-    });
-
-    $('send-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const text = $('msg-input').value.trim();
-      if (!text) return;
-      let res;
-      if (state.hybrid) {
-        res = await api('/api/messages/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ scope: state.activeScope, target_id: state.activeTarget, text })
-        });
-      } else {
-        res = await api('/channels/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ channel_name: state.activeTarget, content: text })
-        });
-      }
-      if (!res.ok) { setStatus(res.data.error || 'Failed to send message.', 'err'); return; }
-      $('msg-input').value = '';
-      if (state.hybrid) {
-        const sentCount = (res.data.dispatched_peers || []).length;
-        setStatus(`Sent directly via P2P to ${sentCount} peer(s).`, 'ok');
-      } else {
-        setStatus(`Sent message to #${state.activeTarget}`, 'ok');
-      }
-      await loadMessages();
-    });
-
-    $('submit-peer-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const ip = $('peer-ip').value.trim();
-      const port = Number($('peer-port').value);
-      const res = await api('/submit-info', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ip, port })
-      });
-      if (!res.ok) { setStatus(res.data.error || 'Failed to register peer.', 'err'); return; }
-      setStatus(`Registered peer ${ip}:${port}`, 'ok');
-      await loadPeers();
-    });
-
+    // ---------- Form & Button Listeners ----------
+    $('broadcast-item').onclick = () => openChat('group', 'broadcast', '# broadcast');
     $('refresh-channels-btn').onclick = loadChannels;
     $('refresh-peers-btn').onclick = loadPeers;
     $('refresh-messages-btn').onclick = loadMessages;
 
-    (async function init() {
-      const st = await api('/api/state');
-      if (st.ok && st.data && st.data.mode === 'hybrid_p2p') {
-        state.hybrid = true;
-        state.peerId = st.data.peer_id;
-        state.userId = st.data.user_id || state.userId;
-        state.listenPort = st.data.listen_port || 0;
-        $('mode-badge').textContent = 'Hybrid P2P Mode';
-        $('mode-badge').className = 'badge online';
-        $('auth-subtitle').textContent = `Peer "${state.peerId}" will sign in to Tracker (${st.data.tracker_url}) and start P2P networking.`;
-        if (state.userId) $('login-user').value = state.userId;
-        if (st.data.started) {
-          showApp();
-          await loadChannels();
-          await loadPeers();
-          setActiveConversation('group', 'broadcast', '# broadcast');
-          startEventPolling();
-          setStatus(`Peer ${state.peerId} is ready (P2P port ${state.listenPort}).`, 'ok');
-        } else {
-          showAuth();
-        }
+    $('login-view').onsubmit = async (e) => {
+      e.preventDefault();
+      const username = $('login-user').value.trim();
+      const password = $('login-pass').value;
+      const res = await postJson('/api/login', { username, password });
+      $('login-pass').value = '';
+      if (!res.ok) { $('login-err').textContent = res.data.error || 'Login failed.'; return; }
+      state.userId = res.data.username || username;
+      if (res.data.listen_port) state.listenPort = res.data.listen_port;
+      showApp();
+      setStatus(`Signed in as ${state.userId}.`);
+      await loadChannels();
+      await loadPeers();
+      openChat('group', 'broadcast', '# broadcast');
+    };
+
+    $('logout-btn').onclick = async () => {
+      await postJson('/api/logout', {});
+      state.userId = '';
+      state.unread = {};
+      state.cursor = 0;
+      showLogin();
+      setStatus('Signed out.');
+    };
+
+    $('sync-btn').onclick = async () => {
+      const res = await postJson('/api/sync', {});
+      setStatus(res.ok ? 'Sync requested.' : (res.data.error || 'Sync failed.'));
+      setTimeout(async () => { await pollEvents(); await loadMessages(); }, 400);
+    };
+
+    $('create-channel-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const name = $('new-channel-name').value.trim();
+      const res = await postJson('/api/channels/create', { name });
+      if (!res.ok) { setStatus(res.data.error || 'Create failed.'); return; }
+      $('new-channel-name').value = '';
+      await loadChannels();
+      if (res.data.channel) openChat('group', res.data.channel.channel_id, `# ${res.data.channel.name}`);
+    };
+
+    $('send-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const text = $('msg-input').value.trim();
+      if (!text) return;
+      const res = await postJson('/api/messages/send', {
+        scope: state.scope, target_id: state.target, text
+      });
+      if (!res.ok) { setStatus(res.data.error || 'Send failed.'); return; }
+      $('msg-input').value = '';
+      setStatus(`Sent to ${(res.data.dispatched_peers || []).length} peer(s).`);
+      await loadMessages();
+    };
+
+    $('file-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const peerId = $('file-peer-select').value;
+      const file = $('file-input').files[0];
+      if (!peerId || !file) { setStatus('Select a peer and a file first.'); return; }
+
+      // Encode file bytes to base64 and send to local Peer UI endpoint
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      const id = 'out-' + Date.now();
+      state.files[id] = {
+        name: file.name, peer: peerId, direction: 'OUT', percent: 0, status: 'Sending...', url: ''
+      };
+      renderFiles();
+
+      const res = await postJson('/api/files/send', {
+        target_peer_id: peerId, filename: file.name, data_b64: btoa(bin)
+      });
+      if (!res.ok) {
+        state.files[id].status = res.data.error || `Error ${res.status}`;
+        renderFiles();
+        setStatus(state.files[id].status);
         return;
       }
+      state.files[id].percent = 100;
+      state.files[id].status = 'Sent';
+      renderFiles();
+      $('file-input').value = '';
+      setStatus(`File "${file.name}" sent to ${peerId}.`);
+    };
 
-      // Fallback: legacy SampleApp mode
-      state.hybrid = false;
-      $('mode-badge').textContent = 'SampleApp Mode';
-      const ok = await loadChannels();
-      if (ok) {
+    // ---------- Startup ----------
+    (async function init() {
+      const res = await api('/api/state');
+      if (!res.ok) { setStatus('Cannot connect to local Peer UI server.'); return; }
+      state.peerId = res.data.peer_id || '';
+      state.userId = res.data.user_id || '';
+      state.listenPort = res.data.listen_port || 0;
+      $('peer-info').textContent = `Peer: ${state.peerId} (Port ${state.listenPort})`;
+      if (state.userId) $('login-user').value = state.userId;
+
+      if (res.data.started) {
         showApp();
+        await loadChannels();
         await loadPeers();
-        setActiveConversation('group', 'general', '# general');
-        setStatus('Restored active session.', 'ok');
+        openChat('group', 'broadcast', '# broadcast');
       } else {
-        showAuth();
+        showLogin();
       }
     })();
   </script>

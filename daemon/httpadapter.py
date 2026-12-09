@@ -165,6 +165,27 @@ class HttpAdapter(RouteHelpers):
         conn.sendall(response)
         conn.close()
 
+    @staticmethod
+    def _recv_raw_http_request(raw_socket, conn_info, timeout=5.0):
+        """Read HTTP headers and full Content-Length body across TCP segments."""
+        buf = bytearray()
+        deadline = time.monotonic() + timeout
+        while True:
+            sep = buf.find(b"\r\n\r\n")
+            if sep != -1:
+                content_length = 0
+                for line in buf[:sep].decode("iso-8859-1").split("\r\n")[1:]:
+                    if line.lower().startswith("content-length:"):
+                        content_length = int(line.split(":", 1)[1].strip())
+                        break
+                if len(buf) - (sep + 4) >= content_length:
+                    return bytes(buf[:sep + 4 + content_length])
+            remaining = deadline - time.monotonic()
+            chunk = run_conn_recv(raw_socket, conn_info, timeout=remaining) if remaining > 0 else b""
+            if not chunk:
+                return bytes(buf)
+            buf.extend(chunk)
+
     def handle_client_raw(self, raw_socket, conn_info, routes):
         """
         Handle an incoming client connection using streaprous raw connection.
@@ -189,7 +210,7 @@ class HttpAdapter(RouteHelpers):
         )
 
         # Receive data using streaprous raw connection
-        data = run_conn_recv(raw_socket, conn_info)
+        data = self._recv_raw_http_request(raw_socket, conn_info)
 
         if not data:
             print("[HttpAdapter] No data received or connection closed")

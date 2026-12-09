@@ -1,10 +1,13 @@
 """Lightweight asyncio HTTP server exposing a Peer's local Web UI and REST API."""
 
 import asyncio
+import base64
+import binascii
 from contextlib import suppress
 import json
 import os
 from typing import Optional
+from urllib.parse import parse_qs
 
 from apps.peer_modules.client import TrackerClientError
 from apps.peer_modules.messaging_bridge import HybridPeerApp
@@ -13,7 +16,7 @@ from daemon.request import Request
 from modules.p2p.messaging.models import ProtocolError
 from modules.p2p.messaging.service import ChannelAccessDenied, PeerUnavailable
 
-MAX_BODY = 1024 * 1024
+MAX_BODY = 16 * 1024 * 1024
 WWW_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "www"
 )
@@ -200,6 +203,65 @@ class PeerWebUIServer:
             return build_json_response(
                 200, "OK", {"events": events, "cursor": cursor, "expired": expired}
             )
+
+        if method == "POST" and path == "/api/files/send":
+            data = self._parse_json(req.body or "")
+            target = str(data.get("target_peer_id", "")).strip()
+            filename = os.path.basename(str(data.get("filename", "")).strip())
+            data_b64 = str(data.get("data_b64", "")).strip()
+            if not target or not filename or not data_b64:
+                return build_json_response(
+                    400,
+                    "Bad Request",
+                    {"error": "target_peer_id, filename, and data_b64 are required."},
+                )
+            try:
+                raw_bytes = base64.b64decode(data_b64.encode("ascii"), validate=True)
+            except (binascii.Error, UnicodeEncodeError, ValueError):
+                return build_json_response(
+                    400, "Bad Request", {"error": "Invalid base64 file payload."}
+                )
+            send_file = getattr(self.app, "send_file", None)
+            if send_file is None:
+                return build_json_response(
+                    501,
+                    "Not Implemented",
+                    {"error": "UDP file transfer module is not connected yet."},
+                )
+            res = await send_file(target, filename, raw_bytes)
+            return build_json_response(200, "OK", res)
+
+        if method == "GET" and path == "/api/files/download":
+            query = (req.path or "").split("?", 1)[1] if "?" in (req.path or "") else ""
+            params = parse_qs(query)
+            transfer_id = (
+                (params.get("id") or [""])[0].strip()
+                or str(headers.get("x-transfer-id", "")).strip()
+            )
+            if not transfer_id:
+                return build_json_response(
+                    400, "Bad Request", {"error": "Missing file transfer id."}
+                )
+            get_file = getattr(self.app, "get_received_file", None)
+            if get_file is None:
+                return build_json_response(
+                    501,
+                    "Not Implemented",
+                    {"error": "UDP file transfer module is not connected yet."},
+                )
+            found = get_file(transfer_id)
+            if not found:
+                return build_json_response(404, "Not Found", {"error": "File not found."})
+            fname, raw_bytes = found
+            safe_name = os.path.basename(str(fname)).replace('"', "")
+            header = (
+                "HTTP/1.1 200 OK\r\n"
+                "Content-Type: application/octet-stream\r\n"
+                "Content-Disposition: attachment; filename=\"{}\"\r\n"
+                "Content-Length: {}\r\n"
+                "Connection: close\r\n\r\n"
+            ).format(safe_name, len(raw_bytes)).encode("utf-8")
+            return header + raw_bytes
 
         return build_json_response(404, "Not Found", {"error": "Endpoint not found"})
 
