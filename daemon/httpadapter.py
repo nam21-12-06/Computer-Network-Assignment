@@ -242,7 +242,7 @@ class HttpAdapter(RouteHelpers):
 
         # Send response using streaprous raw connection
         response = response if isinstance(response, bytes) else response.encode("utf-8")
-        print(f"[HttpAdapter] HTTP Response ({len(response)} bytes): {response[:200]}")
+        print("[HttpAdapter] HTTP Response ({} bytes)".format(len(response)))
         run_conn_send(raw_socket, conn_info, response)
         time.sleep(0.5)
         close_connection(raw_socket, conn_info)

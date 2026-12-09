@@ -1,6 +1,7 @@
 """REST routes for tracker, authentication, peer discovery, and channels."""
 
 import json
+import threading
 from typing import Optional, Tuple
 
 from daemon import StreapRous
@@ -270,5 +271,17 @@ def list_channel_members(headers: dict, body: object) -> Tuple[dict, int]:
 
 def create_tracker_app(ip: str, port: int, interface: Optional[str] = None) -> None:
     """Start the tracker REST application at the supplied address."""
+    stop_cleanup = threading.Event()
+
+    def cleanup_peers():
+        while not stop_cleanup.wait(5):
+            tracker.cleanup_expired_peers()
+
+    cleanup_thread = threading.Thread(target=cleanup_peers, daemon=True)
+    cleanup_thread.start()
     app.prepare_address(ip, port)
-    app.run(interface=interface)
+    try:
+        app.run(interface=interface)
+    finally:
+        stop_cleanup.set()
+        cleanup_thread.join()

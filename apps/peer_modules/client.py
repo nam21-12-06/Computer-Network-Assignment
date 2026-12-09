@@ -55,6 +55,11 @@ class TrackerClient:
                 return json.loads(response.read().decode("utf-8"))
         except HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace")
+            if error.code == 401 and path != "/login":
+                detail = (
+                    "Session is invalid or expired. "
+                    "Please log out and log in again."
+                )
             raise TrackerClientError(detail, error.code) from error
         except (OSError, URLError, ValueError) as error:
             raise TrackerClientError(str(error)) from error
