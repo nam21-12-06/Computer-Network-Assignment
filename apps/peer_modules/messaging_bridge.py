@@ -2,9 +2,10 @@
 
 import asyncio
 import logging
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 
 from apps.peer import PeerNode, TrackerClient, TrackerClientError
+from modules.p2p.file_transfer import FileTransfer
 from modules.p2p.messaging.events import EventBus
 from modules.p2p.messaging.service import MessagingService
 from modules.p2p.messaging.store import MessageStore
@@ -60,6 +61,7 @@ class HybridPeerApp(PeerMessagingMixin):
         self.ids = _IdRegistry()
         self.store: Optional[MessageStore] = None
         self.events = EventBus(capacity=512)
+        self.file_transfer: Optional[FileTransfer] = None
         self.transport: Optional[PeerTransportPort] = None
         self.directory: Optional[PeerDirectoryPort] = None
         self.messaging: Optional[MessagingService] = None
@@ -95,6 +97,14 @@ class HybridPeerApp(PeerMessagingMixin):
         self._init_runtime()
         assert self.node is not None
         await self.node.start()
+        try:
+            self.file_transfer = FileTransfer(
+                self.node._get_security_key(), publish=self.events.publish
+            )
+            await self.file_transfer.start(self.listen_ip, self.node.listen_port)
+        except BaseException:
+            await self.stop()
+            raise
         self.listen_port = self.node.listen_port
         self.started = True
         self._incoming_task = asyncio.ensure_future(self._incoming_loop())
@@ -133,6 +143,9 @@ class HybridPeerApp(PeerMessagingMixin):
 
     async def stop(self) -> None:
         """Cleanly shut down incoming loop, PeerNode, and SQLite store."""
+        if self.file_transfer is not None:
+            self.file_transfer.close()
+            self.file_transfer = None
         if self._incoming_task is not None:
             self._incoming_task.cancel()
             await asyncio.gather(self._incoming_task, return_exceptions=True)
@@ -153,6 +166,23 @@ class HybridPeerApp(PeerMessagingMixin):
     def _require_started(self) -> None:
         if not self.started or self.node is None or self.messaging is None:
             raise RuntimeError("Peer is not started. Please login first.")
+
+    async def send_file(self, target_peer_id: str, filename: str, data: bytes) -> dict:
+        self._require_started()
+        file_transfer = self.file_transfer
+        assert file_transfer is not None
+        result = await self.tracker_client.post("/tracker/connect-peer", {
+            "peer_id": self.peer_id, "target_peer_id": target_peer_id,
+        })
+        target = result["target"]
+        address = (target["ip"], target["listen_port"])
+        transfer_id = await file_transfer.send(address, filename, data, target_peer_id)
+        return {"transfer_id": transfer_id, "filename": filename, "size": len(data)}
+
+    def get_received_file(self, transfer_id: str) -> Optional[Tuple[str, bytes]]:
+        self._require_started()
+        assert self.file_transfer is not None
+        return self.file_transfer.get_received_file(transfer_id)
 
     def status_dict(self) -> dict:
         """Return a JSON-serializable snapshot of local peer state."""
