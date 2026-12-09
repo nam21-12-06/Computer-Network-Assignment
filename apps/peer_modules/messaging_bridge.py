@@ -7,6 +7,7 @@ import zlib
 from typing import Dict, List, Optional, Set, Tuple
 
 from apps.peer import PeerNode, TrackerClient, TrackerClientError
+from modules.p2p.file_transfer import FileTransfer
 from modules.p2p.messaging.events import EventBus, EventCursorExpired
 from modules.p2p.messaging.models import DIRECT, GROUP
 from modules.p2p.messaging.service import (
@@ -162,6 +163,7 @@ class HybridPeerApp:
         self.ids = _IdRegistry()
         self.store: Optional[MessageStore] = None
         self.events = EventBus(capacity=512)
+        self.file_transfer: Optional[FileTransfer] = None
         self.transport: Optional[PeerTransportPort] = None
         self.directory: Optional[PeerDirectoryPort] = None
         self.messaging: Optional[MessagingService] = None
@@ -196,7 +198,15 @@ class HybridPeerApp:
             return
         self._init_runtime()
         assert self.node is not None
-        await self.node.start()
+        try:
+            await self.node.start()
+            self.file_transfer = FileTransfer(
+                self.node._get_security_key(), publish=self.events.publish
+            )
+            await self.file_transfer.start(self.listen_ip, self.node.listen_port)
+        except BaseException:
+            await self.stop()
+            raise
         self.listen_port = self.node.listen_port
         self.started = True
         self._incoming_task = asyncio.ensure_future(self._incoming_loop())
@@ -213,9 +223,9 @@ class HybridPeerApp:
         if self.started and resolved_user != self.user_id:
             await self.stop()
         self.user_id = str(resolved_user)
-        self.logged_in = True
         if not self.started:
             await self.start()
+        self.logged_in = True
         return {
             "message": result.get("message", "Logged in"),
             "username": self.user_id,
@@ -235,6 +245,9 @@ class HybridPeerApp:
 
     async def stop(self) -> None:
         """Cleanly shut down incoming loop, PeerNode, and SQLite store."""
+        if self.file_transfer is not None:
+            self.file_transfer.close()
+            self.file_transfer = None
         if self._incoming_task is not None:
             self._incoming_task.cancel()
             await asyncio.gather(self._incoming_task, return_exceptions=True)
@@ -406,6 +419,23 @@ class HybridPeerApp:
             "dispatched_peers": [self.ids.peer_name(p) for p in report.dispatched_peers],
             "failed_peers": [self.ids.peer_name(p) for p in report.failed_peers],
         }
+
+    async def send_file(self, target_peer_id: str, filename: str, data: bytes) -> dict:
+        self._require_started()
+        file_transfer = self.file_transfer
+        assert file_transfer is not None
+        result = await self.tracker_client.post("/tracker/connect-peer", {
+            "peer_id": self.peer_id, "target_peer_id": target_peer_id,
+        })
+        target = result["target"]
+        address = (target["ip"], target["listen_port"])
+        transfer_id = await file_transfer.send(address, filename, data, target_peer_id)
+        return {"transfer_id": transfer_id, "filename": filename, "size": len(data)}
+
+    def get_received_file(self, transfer_id: str) -> Optional[Tuple[str, bytes]]:
+        self._require_started()
+        assert self.file_transfer is not None
+        return self.file_transfer.get_received_file(transfer_id)
 
     async def send_group(self, text: str, channel_id: Optional[str] = None) -> dict:
         """Send a broadcast or channel-scoped P2P group message."""
