@@ -28,6 +28,7 @@ class PeerNode(FrameMixin, ConnectionMixin):
         self._connecting = set()
         self._connect_locks = {}
         self.connect_timeout = 5
+        self.send_timeout = 5
         self.server = None
         self.connections = {}
         self.incoming = asyncio.Queue()

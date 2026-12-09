@@ -20,7 +20,7 @@ class ConnectionMixin:
             self._connecting.add(target_peer_id)
             try:
                 await self._dial_peer(target_peer_id)
-            except (EOFError, ConnectionError, OSError):
+            except (EOFError, OSError, asyncio.TimeoutError):
                 # Simultaneous dial: the peer with the smaller ID keeps the outbound
                 # connection while the other waits for the incoming handshake to finish.
                 for _ in range(50):
@@ -49,7 +49,9 @@ class ConnectionMixin:
             timeout=self.connect_timeout,
         )
         try:
-            await self._write_frame(writer, {"type": "hello", "peer_id": self.peer_id})
+            await self._write_frame(
+                writer, {"type": "hello", "peer_id": self.peer_id}, timeout=self.connect_timeout,
+            )
             reply = await asyncio.wait_for(self._read_frame(reader), timeout=self.connect_timeout)
             if reply.get("type") != "hello" or reply.get("peer_id") != target_peer_id:
                 raise ValueError("target peer returned an invalid handshake")
@@ -61,7 +63,7 @@ class ConnectionMixin:
             self.connections[target_peer_id] = writer
             self._spawn(self._receive_loop(target_peer_id, reader, writer))
         except BaseException:
-            await _close_writer(writer)
+            await self._close_connection(target_peer_id, writer, abort=True)
             raise
 
     def _accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -69,6 +71,7 @@ class ConnectionMixin:
 
     async def _accept_handshake(self, reader, writer) -> None:
         peer_id = None
+        handshake_complete = False
         try:
             hello = await asyncio.wait_for(self._read_frame(reader), timeout=self.connect_timeout)
             candidate = hello.get("peer_id")
@@ -86,16 +89,18 @@ class ConnectionMixin:
                 raise ConnectionError("peer is already connected or closing")
             # Store before awaiting so parallel handshakes cannot overwrite each other.
             self.connections[peer_id] = writer
-            await self._write_frame(writer, {"type": "hello", "peer_id": self.peer_id})
+            await self._write_frame(
+                writer, {"type": "hello", "peer_id": self.peer_id}, timeout=self.connect_timeout,
+            )
+            handshake_complete = True
             await self._receive_loop(peer_id, reader, writer)
         except SecurityError as error:
             LOGGER.warning("Rejected unauthenticated or forged P2P handshake: %s", error)
-        except (EOFError, ValueError, UnicodeError, ConnectionError, OSError, asyncio.TimeoutError):
+        except (EOFError, ValueError, OSError, asyncio.TimeoutError):
             LOGGER.info("Incoming peer connection closed or handshake failed")
         finally:
-            if self.connections.get(peer_id) is writer:
-                del self.connections[peer_id]
-            await _close_writer(writer)
+            if not handshake_complete:
+                await self._close_connection(peer_id, writer, abort=True)
 
     async def _receive_loop(self, peer_id, reader, writer) -> None:
         try:
@@ -104,19 +109,27 @@ class ConnectionMixin:
                 await self.incoming.put((peer_id, frame))
         except SecurityError as error:
             LOGGER.warning("Rejected tampered or invalid P2P frame from %s: %s", peer_id, error)
-        except (EOFError, ValueError, UnicodeError, ConnectionError, OSError):
+        except (EOFError, ValueError, OSError):
             pass
         finally:
-            if self.connections.get(peer_id) is writer:
-                del self.connections[peer_id]
-            await _close_writer(writer)
+            await self._close_connection(peer_id, writer)
+
+    async def _close_connection(self, peer_id, writer, *, abort=False) -> None:
+        """Close this writer without removing a newer connection to the same peer."""
+        if self.connections.get(peer_id) is writer:
+            del self.connections[peer_id]
+        await _close_writer(writer, abort=abort)
 
     async def send(self, target_peer_id: str, frame: dict) -> None:
         """Send an application frame over an established P2P connection."""
         writer = self.connections.get(target_peer_id)
         if writer is None:
             raise ConnectionError("not connected to peer")
-        await self._write_frame(writer, frame)
+        try:
+            await self._write_frame(writer, frame, timeout=self.send_timeout)
+        except (OSError, asyncio.TimeoutError):
+            await self._close_connection(target_peer_id, writer, abort=True)
+            raise
 
     async def disconnect_peer(self, peer_id: str) -> None:
         """Close and remove the active connection to the given peer."""

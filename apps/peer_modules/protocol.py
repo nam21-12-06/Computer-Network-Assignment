@@ -20,12 +20,16 @@ def get_default_psk() -> bytes:
     return hashlib.sha256(secret.encode("utf-8")).digest()
 
 
-async def _close_writer(writer):
-    """Python 3.6 does not provide StreamWriter.wait_closed()."""
-    writer.close()
-    wait_closed = getattr(writer, "wait_closed", None)
-    if wait_closed is not None:
-        with suppress(OSError):
+async def _close_writer(writer, *, abort=False):
+    """Close a stream, discarding pending writes if the connection failed."""
+    with suppress(OSError):
+        if abort:
+            writer.transport.abort()
+        else:
+            writer.close()
+        # StreamWriter.wait_closed() was added in Python 3.7.
+        wait_closed = getattr(writer, "wait_closed", None)
+        if wait_closed is not None:
             await wait_closed()
 
 
@@ -55,12 +59,12 @@ class FrameMixin:
             raise ValueError("frame must be a JSON object")
         return frame
 
-    async def _write_frame(self, writer: asyncio.StreamWriter, frame: dict) -> None:
-        """Encode, encrypt with AES-256-GCM, and write a single newline-delimited frame."""
+    async def _write_frame(self, writer: asyncio.StreamWriter, frame: dict, timeout=None) -> None:
+        """Encode and encrypt a frame, with an optional timeout on draining the stream."""
         plaintext = json.dumps(frame, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         encrypted = encrypt_payload(plaintext, self._get_security_key())
         data = base64.b64encode(encrypted) + b"\n"
         if len(data) > MAX_FRAME_BYTES:
             raise ValueError("frame is too large")
         writer.write(data)
-        await writer.drain()
+        await asyncio.wait_for(writer.drain(), timeout=timeout)

@@ -177,13 +177,17 @@ class HttpAdapter(RouteHelpers):
                 for line in buf[:sep].decode("iso-8859-1").split("\r\n")[1:]:
                     if line.lower().startswith("content-length:"):
                         content_length = int(line.split(":", 1)[1].strip())
+                        if content_length < 0:
+                            raise ValueError("negative Content-Length")
                         break
                 if len(buf) - (sep + 4) >= content_length:
                     return bytes(buf[:sep + 4 + content_length])
             remaining = deadline - time.monotonic()
             chunk = run_conn_recv(raw_socket, conn_info, timeout=remaining) if remaining > 0 else b""
             if not chunk:
-                return bytes(buf)
+                if buf:
+                    raise ValueError("incomplete HTTP request")
+                return b""
             buf.extend(chunk)
 
     def handle_client_raw(self, raw_socket, conn_info, routes):
@@ -209,43 +213,37 @@ class HttpAdapter(RouteHelpers):
             )
         )
 
-        # Receive data using streaprous raw connection
-        data = self._recv_raw_http_request(raw_socket, conn_info)
-
-        if not data:
-            print("[HttpAdapter] No data received or connection closed")
-            return
-
-        # Prepare request
-        msg = data.decode("utf-8")
         try:
-            req.prepare(msg, routes)
-        except ValueError as exc:
-            print("[HttpAdapter] Invalid request: {}".format(exc))
-            response = (
-                b"HTTP/1.1 400 Bad Request\r\n"
-                b"Content-Length: 0\r\n"
-                b"Connection: close\r\n\r\n"
-            )
             try:
-                run_conn_send(raw_socket, conn_info, response)
-            finally:
+                data = self._recv_raw_http_request(raw_socket, conn_info)
+                if not data:
+                    print("[HttpAdapter] No data received or connection closed")
+                    return
+                req.prepare(data.decode("utf-8"), routes)
+            except ValueError as exc:
+                print("[HttpAdapter] Invalid request: {}".format(exc))
+                response = (
+                    b"HTTP/1.1 400 Bad Request\r\n"
+                    b"Content-Length: 0\r\n"
+                    b"Connection: close\r\n\r\n"
+                )
+            else:
+                try:
+                    response = self._dispatch_request(req, resp)
+                except Exception as exc:
+                    print("[HttpAdapter] Error building response: {}".format(exc))
+                    response = b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n"
+
+            response = response if isinstance(response, bytes) else response.encode("utf-8")
+            print("[HttpAdapter] HTTP Response ({} bytes)".format(len(response)))
+            run_conn_send(raw_socket, conn_info, response)
+        except OSError as exc:
+            print("[HttpAdapter] Raw connection failed: {}".format(exc))
+        finally:
+            try:
                 close_connection(raw_socket, conn_info)
-            return
-
-        # Handle request hook
-        try:
-            response = self._dispatch_request(req, resp)
-        except Exception as e:
-            print("[HttpAdapter] Error building response: {}".format(e))
-            response = b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n"
-
-        # Send response using streaprous raw connection
-        response = response if isinstance(response, bytes) else response.encode("utf-8")
-        print(f"[HttpAdapter] HTTP Response ({len(response)} bytes): {response[:200]}")
-        run_conn_send(raw_socket, conn_info, response)
-        time.sleep(0.5)
-        close_connection(raw_socket, conn_info)
+            except OSError as exc:
+                print("[HttpAdapter] Raw connection close failed: {}".format(exc))
 
     async def handle_client_coroutine(self, reader, writer):
         """
