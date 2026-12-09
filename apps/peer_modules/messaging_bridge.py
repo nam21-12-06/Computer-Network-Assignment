@@ -337,7 +337,7 @@ class HybridPeerApp:
             new_members_map[chan_int] = member_ints
             item = dict(ch)
             item["active_peers"] = [m["peer_id"] for m in active_members]
-            item["member_count"] = len(ch.get("member_ids", []))
+            item["member_count"] = ch.get("member_count", len(ch.get("member_ids", [])))
             enriched.append(item)
         self.directory.channel_member_peers = new_members_map
         self._channels_cache = enriched
